@@ -235,7 +235,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
 
   const calculateTebligatSonu = () => {
     const base = new Date(tebligatTarihi);
-    if (isNaN(base.getTime())) return { tebligTarihi: '', sonGun: '' };
+    if (isNaN(base.getTime())) return { tebligTarihi: '', sonGun: '', kalanGun: 0, durum: 'gecersiz' as const, sonGunObj: null as Date | null };
 
     let tebligEdilmisSayilanTarih = new Date(base);
     if (tebligatTuru === 'elektronik') {
@@ -246,9 +246,31 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
     const sonGunTarihi = new Date(tebligEdilmisSayilanTarih);
     sonGunTarihi.setDate(tebligEdilmisSayilanTarih.getDate() + sureGun);
 
+    // Günümüz tarihiyle (saat/dakika sıfırlanmış olarak) karşılaştırma
+    const bugun = new Date();
+    bugun.setHours(0, 0, 0, 0);
+
+    const sonGunSifirli = new Date(sonGunTarihi);
+    sonGunSifirli.setHours(0, 0, 0, 0);
+
+    const farkMs = sonGunSifirli.getTime() - bugun.getTime();
+    const farkGun = Math.round(farkMs / (1000 * 60 * 60 * 24));
+
+    let durum: 'doldu' | 'bugun_son' | 'devam_ediyor' = 'devam_ediyor';
+    if (farkGun < 0) {
+      durum = 'doldu';
+    } else if (farkGun === 0) {
+      durum = 'bugun_son';
+    } else {
+      durum = 'devam_ediyor';
+    }
+
     return {
       tebligTarihi: formatDateTR(tebligEdilmisSayilanTarih.toISOString().split('T')[0]),
       sonGun: formatDateTR(sonGunTarihi.toISOString().split('T')[0]),
+      kalanGun: farkGun,
+      durum,
+      gecenGun: Math.abs(farkGun),
     };
   };
 
@@ -948,18 +970,68 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                   </div>
                 </div>
 
-                {/* Sonuç Özeti */}
-                <div className="p-4 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/50 space-y-2">
-                  <div className="flex justify-between items-center text-sky-900 dark:text-sky-200">
+                {/* Sonuç Özeti ve Yasal Durum Uyarısı */}
+                <div className="p-4 rounded-xl bg-sky-50 dark:bg-sky-950/30 border border-sky-200 dark:border-sky-900/50 space-y-3">
+                  <div className="flex justify-between items-center text-sky-900 dark:text-sky-200 text-xs">
                     <span>Hukuken Tebliğ Edilmiş Sayılan Tarih:</span>
                     <span className="font-bold font-mono">{tebligatSonuc.tebligTarihi}</span>
                   </div>
-                  <div className="flex justify-between items-center text-sky-900 dark:text-sky-200 border-t border-sky-200 dark:border-sky-900/50 pt-2">
+
+                  <div className="flex justify-between items-center text-sky-900 dark:text-sky-200 border-t border-sky-200 dark:border-sky-900/50 pt-2 text-xs">
                     <span className="font-bold text-sm">Süre Sonu (Son İşlem Günü):</span>
                     <span className="font-mono font-black text-base text-sky-600 dark:text-sky-400">
                       {tebligatSonuc.sonGun}
                     </span>
                   </div>
+
+                  {/* Süre Durumu ve Hukuki İşlem Yapılabilirlik Kartı */}
+                  {tebligatSonuc.durum === 'doldu' && (
+                    <div className="p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border-2 border-emerald-500/60 text-emerald-950 dark:text-emerald-100 space-y-1.5 animate-in fade-in duration-150">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
+                          <span>✅ SÜRE DOLDU — İŞLEM YAPILABİLİR!</span>
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/80 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200">
+                          {tebligatSonuc.gecenGun} Gün Önce Doldu
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-emerald-900/90 dark:text-emerald-200 leading-relaxed font-medium">
+                        Tebliğ edilen belgenin kanuni bekleme ve itiraz süresi <strong>{tebligatSonuc.sonGun}</strong> mesai bitimi itibarıyla tamamlanmıştır. Haciz, icra takibi, tahsilat veya kesinleşme işlemlerine hukuken doğrudan başlanabilir.
+                      </p>
+                    </div>
+                  )}
+
+                  {tebligatSonuc.durum === 'bugun_son' && (
+                    <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/40 border-2 border-amber-500/60 text-amber-950 dark:text-amber-100 space-y-1.5 animate-in fade-in duration-150">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black text-xs text-amber-700 dark:text-amber-300 flex items-center gap-1.5">
+                          <span>⚠️ DİKKAT: BUGÜN SÜRENİN SON GÜNÜDÜR</span>
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200">
+                          Bugün Son Gün
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-amber-900/90 dark:text-amber-200 leading-relaxed font-medium">
+                        Borçlunun yasal süre hakkı bugün saat 23:59'a kadar (veya mesai sonuna kadar) devam etmektedir. Süre dolumu sonrası kesinleşme işlemleri <strong>yarından itibaren</strong> yapılabilir.
+                      </p>
+                    </div>
+                  )}
+
+                  {tebligatSonuc.durum === 'devam_ediyor' && (
+                    <div className="p-3 rounded-lg bg-sky-100/70 dark:bg-sky-900/30 border border-sky-300 dark:border-sky-800 text-sky-950 dark:text-sky-200 space-y-1.5 animate-in fade-in duration-150">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-black text-xs text-sky-800 dark:text-sky-300 flex items-center gap-1.5">
+                          <span>⏳ Yasal Süre Devam Ediyor</span>
+                        </span>
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-200 dark:bg-sky-800/80 text-sky-900 dark:text-sky-200">
+                          {tebligatSonuc.kalanGun} Gün Kaldı
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-sky-900/90 dark:text-sky-200 leading-relaxed">
+                        Yasal itiraz ve ödeme süresinin dolmasına henüz <strong>{tebligatSonuc.kalanGun} gün</strong> vardır. Süre <strong>{tebligatSonuc.sonGun}</strong> günü dolacaktır; bu tarihten önce işlem yapılamaz.
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
