@@ -82,6 +82,28 @@ export function getEndOfMonth(baseDateStr: string, monthOffset: number): string 
   return `${resY}-${resM}-${resD}`;
 }
 
+export function shiftWeekendToMonday(dateStr: string): string {
+  const parts = dateStr.split('-');
+  if (parts.length !== 3) return dateStr;
+  const y = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10) - 1;
+  const d = parseInt(parts[2], 10);
+  const dt = new Date(Date.UTC(y, m, d));
+  if (isNaN(dt.getTime())) return dateStr;
+  const dow = dt.getUTCDay();
+  if (dow === 6) {
+    // Cumartesi -> Pazartesi (+2 gün)
+    dt.setUTCDate(dt.getUTCDate() + 2);
+  } else if (dow === 0) {
+    // Pazar -> Pazartesi (+1 gün)
+    dt.setUTCDate(dt.getUTCDate() + 1);
+  }
+  const resY = dt.getUTCFullYear();
+  const resM = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const resD = String(dt.getUTCDate()).padStart(2, '0');
+  return `${resY}-${resM}-${resD}`;
+}
+
 export function getDaysBetween(startDateStr: string, endDateStr: string): number {
   const [sy, sm, sd] = startDateStr.split('-').map(Number);
   const [ey, em, ed] = endDateStr.split('-').map(Number);
@@ -144,7 +166,7 @@ export function calculate6183(
 
       for (let i = 1; i <= vadeliTaksitSayisi; i++) {
         const taksitNo = i + 1; // 2, 3, 4, ... n
-        const vadeISO = getEndOfMonth(baslangicTarihi, i); // Takip eden ayların son günü
+        const vadeISO = shiftWeekendToMonday(getEndOfMonth(baslangicTarihi, i)); // Takip eden ayların son günü (hafta sonu -> Pazartesi)
         const gunSayisi = getDaysBetween(baslangicTarihi, vadeISO);
         const anaParaPayi = i === vadeliTaksitSayisi ? Math.round((tabanAnaPara + kurusFarki) * 100) / 100 : tabanAnaPara;
 
@@ -183,7 +205,7 @@ export function calculate6183(
 
     for (let i = 1; i <= n; i++) {
       const taksitNo = i;
-      const vadeISO = getEndOfMonth(baslangicTarihi, i);
+      const vadeISO = shiftWeekendToMonday(getEndOfMonth(baslangicTarihi, i));
       const gunSayisi = getDaysBetween(baslangicTarihi, vadeISO);
       const anaParaPayi = i === n ? Math.round((tabanAnaPara + kurusFarki) * 100) / 100 : tabanAnaPara;
 

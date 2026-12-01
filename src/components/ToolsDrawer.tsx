@@ -205,16 +205,50 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
   };
 
   // -------------------------------------------------------------
-  // 2. BANKA REHBERİ STATE (Düzenleme, Ekleme, Silme & Sıfırlama)
+  // 2. BANKA & MKK REHBERİ STATE (Kategori, Arama, Düzenleme, Ekleme, Silme)
   // -------------------------------------------------------------
+  type BankCategory = 'kamu' | 'ozel' | 'mkk';
+  const getBankCat = (bank: Banka): BankCategory => {
+    if (bank.cat === 'kamu' || bank.cat === 'ozel' || bank.cat === 'mkk') return bank.cat;
+    const upper = bank.n.toLocaleUpperCase('tr-TR');
+    if (upper.startsWith('KAMU:')) return 'kamu';
+    if (upper.startsWith('MKK:') || upper.includes('YATIRIM MENKUL')) return 'mkk';
+    return 'ozel';
+  };
+
+  const BANK_CATEGORY_META: Record<
+    BankCategory,
+    { label: string; sectionTitle: string; badgeClass: string; activeTabClass: string }
+  > = {
+    kamu: {
+      label: 'Kamu',
+      sectionTitle: 'Kamu Bankaları (DETSİS ile e-Tebligat)',
+      badgeClass: 'bg-sky-500/15 text-sky-700 dark:text-sky-300 border-sky-500/30',
+      activeTabClass: 'bg-sky-600 text-white border-sky-600 shadow-xs',
+    },
+    ozel: {
+      label: 'Özel',
+      sectionTitle: 'Özel & Katılım Bankaları (KEP & VKN)',
+      badgeClass: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30',
+      activeTabClass: 'bg-emerald-600 text-white border-emerald-600 shadow-xs',
+    },
+    mkk: {
+      label: 'MKK',
+      sectionTitle: 'MKK Yatırım Kurumları (VKN)',
+      badgeClass: 'bg-violet-500/15 text-violet-700 dark:text-violet-300 border-violet-500/30',
+      activeTabClass: 'bg-violet-600 text-white border-violet-600 shadow-xs',
+    },
+  };
+
   const [bankalar, setBankalar] = useState<Banka[]>(() => {
     try {
-      const saved = safeStorage.getItem('sgk_bankalar_v2');
+      const saved = safeStorage.getItem('sgk_bankalar_v3');
       return saved ? JSON.parse(saved) : INITIAL_BANKALAR;
     } catch {
       return INITIAL_BANKALAR;
     }
   });
+  const [bankCategory, setBankCategory] = useState<'all' | BankCategory>('all');
   const [bankSearch, setBankSearch] = useState('');
   const [editingBankIdx, setEditingBankIdx] = useState<number | null>(null);
   const [editingBankForm, setEditingBankForm] = useState<Banka>({
@@ -225,6 +259,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
     d: '',
     a: '',
     t: '',
+    cat: 'ozel',
   });
   const [isAddingBank, setIsAddingBank] = useState(false);
   const [newBankForm, setNewBankForm] = useState<Banka>({
@@ -235,6 +270,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
     d: '',
     a: '',
     t: '',
+    cat: 'ozel',
   });
   const [confirmDeleteBankIdx, setConfirmDeleteBankIdx] = useState<number | null>(null);
   const [confirmResetBanks, setConfirmResetBanks] = useState(false);
@@ -247,14 +283,14 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
 
   const persistBanks = (updated: Banka[]) => {
     setBankalar(updated);
-    safeStorage.setItem('sgk_bankalar_v2', JSON.stringify(updated));
+    safeStorage.setItem('sgk_bankalar_v3', JSON.stringify(updated));
   };
 
   const handleStartEditBank = (originalIdx: number, bank: Banka) => {
     setIsAddingBank(false);
     setConfirmDeleteBankIdx(null);
     setEditingBankIdx(originalIdx);
-    setEditingBankForm({ ...bank });
+    setEditingBankForm({ ...bank, cat: getBankCat(bank) });
   };
 
   const handleSaveEditBank = (e: React.FormEvent) => {
@@ -271,12 +307,13 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
             d: editingBankForm.d.trim(),
             a: editingBankForm.a.trim(),
             t: editingBankForm.t.trim(),
+            cat: editingBankForm.cat || getBankCat(editingBankForm),
           }
         : item
     );
     persistBanks(updated);
     setEditingBankIdx(null);
-    showBankFeedback('Banka bilgileri güncellendi ve tarayıcıya kaydedildi.');
+    showBankFeedback('Kayıt güncellendi ve tarayıcıya kaydedildi.');
   };
 
   const handleAddNewBank = (e: React.FormEvent) => {
@@ -290,11 +327,21 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
       d: newBankForm.d.trim(),
       a: newBankForm.a.trim(),
       t: newBankForm.t.trim(),
+      cat: newBankForm.cat || (bankCategory !== 'all' ? bankCategory : 'ozel'),
     };
     persistBanks([newItem, ...bankalar]);
-    setNewBankForm({ c: '', n: '', v: '', k: '', d: '', a: '', t: '' });
+    setNewBankForm({
+      c: '',
+      n: '',
+      v: '',
+      k: '',
+      d: '',
+      a: '',
+      t: '',
+      cat: bankCategory !== 'all' ? bankCategory : 'ozel',
+    });
     setIsAddingBank(false);
-    showBankFeedback('Yeni banka rehbere eklendi.');
+    showBankFeedback('Yeni kayıt rehbere eklendi.');
   };
 
   const handleDeleteBank = (originalIdx: number) => {
@@ -302,7 +349,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
     persistBanks(updated);
     setConfirmDeleteBankIdx(null);
     if (editingBankIdx === originalIdx) setEditingBankIdx(null);
-    showBankFeedback('Banka kaydı silindi.');
+    showBankFeedback('Kayıt silindi.');
   };
 
   const handleResetBanksToDefault = () => {
@@ -311,23 +358,47 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
     setIsAddingBank(false);
     setConfirmDeleteBankIdx(null);
     setConfirmResetBanks(false);
-    showBankFeedback('Banka listesi varsayılan kayıtlara sıfırlandı.');
+    showBankFeedback('Liste varsayılan kayıtlara sıfırlandı.');
   };
 
+  const bankCategoryCounts = {
+    all: bankalar.length,
+    kamu: bankalar.filter((b) => getBankCat(b) === 'kamu').length,
+    ozel: bankalar.filter((b) => getBankCat(b) === 'ozel').length,
+    mkk: bankalar.filter((b) => getBankCat(b) === 'mkk').length,
+  };
+
+  const isBankSearching = bankSearch.trim().length > 0;
+
   const filteredBanksWithIdx = bankalar
-    .map((bank, originalIdx) => ({ bank, originalIdx }))
-    .filter(({ bank }) => {
-      const q = bankSearch.toLocaleLowerCase('tr-TR').trim();
-      if (!q) return true;
-      return (
-        bank.n.toLocaleLowerCase('tr-TR').includes(q) ||
-        bank.c.toLocaleLowerCase('tr-TR').includes(q) ||
-        bank.v.toLocaleLowerCase('tr-TR').includes(q) ||
-        bank.k.toLocaleLowerCase('tr-TR').includes(q) ||
-        bank.d.toLocaleLowerCase('tr-TR').includes(q) ||
-        (bank.a && bank.a.toLocaleLowerCase('tr-TR').includes(q))
-      );
+    .map((bank, originalIdx) => ({ bank, originalIdx, category: getBankCat(bank) }))
+    .filter(({ bank, category }) => {
+      // Arama kutusuna yazı yazılınca seçili sekmeden bağımsız TÜM kategorilerde arar
+      if (isBankSearching) {
+        const q = bankSearch.toLocaleLowerCase('tr-TR').trim();
+        const catLabel = BANK_CATEGORY_META[category].label.toLocaleLowerCase('tr-TR');
+        return (
+          bank.n.toLocaleLowerCase('tr-TR').includes(q) ||
+          bank.c.toLocaleLowerCase('tr-TR').includes(q) ||
+          bank.v.toLocaleLowerCase('tr-TR').includes(q) ||
+          bank.k.toLocaleLowerCase('tr-TR').includes(q) ||
+          bank.d.toLocaleLowerCase('tr-TR').includes(q) ||
+          (bank.a && bank.a.toLocaleLowerCase('tr-TR').includes(q)) ||
+          catLabel.includes(q)
+        );
+      }
+      if (bankCategory === 'all') return true;
+      return category === bankCategory;
     });
+
+  const groupedBankSections: { category: BankCategory; items: typeof filteredBanksWithIdx }[] = (
+    ['kamu', 'ozel', 'mkk'] as BankCategory[]
+  )
+    .map((cat) => ({
+      category: cat,
+      items: filteredBanksWithIdx.filter((item) => item.category === cat),
+    }))
+    .filter((sec) => sec.items.length > 0);
 
   // -------------------------------------------------------------
   // 3. TEBLİGAT SÜRE HESAPLAMA STATE
@@ -933,10 +1004,64 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
           )}
 
           {/* ============================================================== */}
-          {/* 2. BANKA REHBERİ                                               */}
+          {/* 2. BANKA & MKK REHBERİ                                         */}
           {/* ============================================================== */}
           {currentTab === 'bankaTab' && (
             <div className="space-y-4">
+              {/* Üst Kategori Sekmeleri (Tümü / Kamu / Özel / MKK) */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBankCategory('all');
+                    setBankSearch('');
+                  }}
+                  className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+                    !isBankSearching && bankCategory === 'all'
+                      ? 'bg-slate-800 dark:bg-slate-100 text-white dark:text-slate-900 border-slate-800 dark:border-slate-100 shadow-xs'
+                      : 'hover:bg-slate-500/10'
+                  }`}
+                  style={
+                    isBankSearching || bankCategory !== 'all'
+                      ? { borderColor: 'var(--border-primary)', color: 'var(--text-primary)' }
+                      : undefined
+                  }
+                >
+                  <span>Tümü</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 font-mono">
+                    {bankCategoryCounts.all}
+                  </span>
+                </button>
+
+                {(['kamu', 'ozel', 'mkk'] as BankCategory[]).map((catKey) => {
+                  const meta = BANK_CATEGORY_META[catKey];
+                  const isActive = !isBankSearching && bankCategory === catKey;
+                  return (
+                    <button
+                      key={catKey}
+                      type="button"
+                      onClick={() => {
+                        setBankCategory(catKey);
+                        setBankSearch('');
+                      }}
+                      className={`px-3 py-2 rounded-xl border text-xs font-bold flex items-center justify-between transition-all cursor-pointer ${
+                        isActive ? meta.activeTabClass : 'hover:bg-slate-500/10'
+                      }`}
+                      style={
+                        !isActive
+                          ? { borderColor: 'var(--border-primary)', color: 'var(--text-primary)' }
+                          : undefined
+                      }
+                    >
+                      <span>{meta.label}</span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded-md bg-black/10 dark:bg-white/15 font-mono">
+                        {bankCategoryCounts[catKey]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
               {/* Arama ve Yönetim Araç Çubuğu */}
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[200px]">
@@ -945,9 +1070,19 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                     type="text"
                     value={bankSearch}
                     onChange={(e) => setBankSearch(e.target.value)}
-                    placeholder="Banka adı, kod, VKN, DETSİS veya KEP ara..."
-                    className="form-control-custom pl-9"
+                    placeholder="Tüm kategorilerde ara (banka, MKK, VKN, DETSİS, KEP)..."
+                    className="form-control-custom pl-9 pr-8"
                   />
+                  {isBankSearching && (
+                    <button
+                      type="button"
+                      onClick={() => setBankSearch('')}
+                      className="absolute right-2.5 top-2.5 p-0.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      title="Aramayı temizle"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
 
                 <button
@@ -956,12 +1091,18 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                     setEditingBankIdx(null);
                     setConfirmDeleteBankIdx(null);
                     setConfirmResetBanks(false);
+                    if (!isAddingBank) {
+                      setNewBankForm((prev) => ({
+                        ...prev,
+                        cat: bankCategory !== 'all' ? bankCategory : 'ozel',
+                      }));
+                    }
                     setIsAddingBank(!isAddingBank);
                   }}
                   className="px-3 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer transition-colors shadow-xs shrink-0"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Yeni Banka Ekle</span>
+                  <span>Yeni Ekle</span>
                 </button>
 
                 {!confirmResetBanks ? (
@@ -970,7 +1111,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                     onClick={() => setConfirmResetBanks(true)}
                     className="px-3 py-2.5 rounded-xl border font-bold text-xs flex items-center gap-1.5 cursor-pointer hover:bg-slate-500/10 transition-colors shrink-0"
                     style={{ borderColor: 'var(--border-primary)', color: 'var(--text-secondary)' }}
-                    title="Varsayılan banka listesine geri dön"
+                    title="Varsayılan listeye geri dön"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Varsayılana Sıfırla</span>
@@ -996,6 +1137,23 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                 )}
               </div>
 
+              {/* Global Arama Bilgi Şeridi */}
+              {isBankSearching && (
+                <div className="px-3 py-2 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-800 dark:text-sky-200 text-[11px] font-semibold flex items-center justify-between gap-2">
+                  <span>
+                    Arama <strong>tüm kategorilerde</strong> (Kamu, Özel ve MKK) yapılıyor —{' '}
+                    <strong>{filteredBanksWithIdx.length}</strong> kayıt bulundu
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBankSearch('')}
+                    className="text-[10px] font-bold underline cursor-pointer shrink-0"
+                  >
+                    Temizle
+                  </button>
+                </div>
+              )}
+
               {/* Kaydetme Bildirimi */}
               {bankFeedbackMsg && (
                 <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-xs font-bold flex items-center gap-2 animate-in fade-in duration-150">
@@ -1004,7 +1162,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                 </div>
               )}
 
-              {/* Yeni Banka Ekleme Formu */}
+              {/* Yeni Kayıt Ekleme Formu */}
               {isAddingBank && (
                 <form
                   onSubmit={handleAddNewBank}
@@ -1013,7 +1171,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                   <div className="flex items-center justify-between border-b border-emerald-500/20 pb-2">
                     <span className="font-bold text-xs text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                       <Plus className="w-4 h-4" />
-                      <span>Yeni Banka Kaydı Oluştur</span>
+                      <span>Yeni Banka / MKK Kaydı Oluştur</span>
                     </span>
                     <button
                       type="button"
@@ -1024,20 +1182,34 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                    <div>
+                      <label className="text-[10px] font-bold text-slate-500 block mb-1">Kategori *</label>
+                      <select
+                        value={newBankForm.cat || 'ozel'}
+                        onChange={(e) =>
+                          setNewBankForm({ ...newBankForm, cat: e.target.value as BankCategory })
+                        }
+                        className="form-control-custom text-xs font-bold"
+                      >
+                        <option value="kamu">Kamu Bankası</option>
+                        <option value="ozel">Özel / Katılım</option>
+                        <option value="mkk">MKK Kurumu</option>
+                      </select>
+                    </div>
                     <div className="sm:col-span-2">
-                      <label className="text-[10px] font-bold text-slate-500 block mb-1">Banka Adı *</label>
+                      <label className="text-[10px] font-bold text-slate-500 block mb-1">Kurum / Banka Adı *</label>
                       <input
                         type="text"
                         required
                         value={newBankForm.n}
                         onChange={(e) => setNewBankForm({ ...newBankForm, n: e.target.value })}
-                        placeholder="Banka tam ünvanı"
+                        placeholder="Banka veya MKK tam ünvanı"
                         className="form-control-custom text-xs font-bold"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-slate-500 block mb-1">EFT / Banka Kodu</label>
+                      <label className="text-[10px] font-bold text-slate-500 block mb-1">EFT / Kod</label>
                       <input
                         type="text"
                         value={newBankForm.c}
@@ -1088,17 +1260,17 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                         type="text"
                         value={newBankForm.k}
                         onChange={(e) => setNewBankForm({ ...newBankForm, k: e.target.value })}
-                        placeholder="...@hs01.kep.tr"
+                        placeholder="...@hs03.kep.tr"
                         className="form-control-custom text-xs font-mono"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] font-bold text-slate-500 block mb-1">Genel Müdürlük Adresi</label>
+                      <label className="text-[10px] font-bold text-slate-500 block mb-1">Açıklama / Adres</label>
                       <input
                         type="text"
                         value={newBankForm.a}
                         onChange={(e) => setNewBankForm({ ...newBankForm, a: e.target.value })}
-                        placeholder="Açık adres"
+                        placeholder="Şehir / adres / not"
                         className="form-control-custom text-xs"
                       />
                     </div>
@@ -1124,243 +1296,306 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                 </form>
               )}
 
-              {/* Banka Kartları Listesi */}
-              <div className="space-y-2.5">
+              {/* Gruplanmış Banka & MKK Kartları Listesi */}
+              <div className="space-y-4">
                 {filteredBanksWithIdx.length === 0 ? (
                   <div className="p-6 text-center rounded-2xl border text-slate-500 text-xs" style={{ borderColor: 'var(--border-primary)' }}>
-                    Aramanızla eşleşen banka kaydı bulunamadı.
+                    Aramanızla eşleşen kayıt bulunamadı.
                   </div>
                 ) : (
-                  filteredBanksWithIdx.map(({ bank: b, originalIdx }) => {
-                    const isEditingThis = editingBankIdx === originalIdx;
-
-                    if (isEditingThis) {
-                      return (
-                        <form
-                          key={`edit-${originalIdx}`}
-                          onSubmit={handleSaveEditBank}
-                          className="p-4 rounded-2xl border-2 border-indigo-500/50 space-y-3 animate-in fade-in duration-150"
-                          style={{ backgroundColor: 'var(--bg-elevated)' }}
-                        >
-                          <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: 'var(--border-primary)' }}>
-                            <span className="font-bold text-xs text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
-                              <Edit2 className="w-3.5 h-3.5" />
-                              <span>Banka Bilgilerini Düzenle</span>
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setEditingBankIdx(null)}
-                              className="p-1 rounded-lg hover:bg-slate-500/10 text-slate-400 cursor-pointer"
-                            >
-                              <X className="w-4 h-4" />
-                            </button>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <div className="sm:col-span-2">
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">Banka Adı *</label>
-                              <input
-                                type="text"
-                                required
-                                value={editingBankForm.n}
-                                onChange={(e) => setEditingBankForm({ ...editingBankForm, n: e.target.value })}
-                                className="form-control-custom text-xs font-bold"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">Banka Kodu</label>
-                              <input
-                                type="text"
-                                value={editingBankForm.c}
-                                onChange={(e) => setEditingBankForm({ ...editingBankForm, c: e.target.value })}
-                                className="form-control-custom text-xs font-mono"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">VKN</label>
-                              <input
-                                type="text"
-                                value={editingBankForm.v}
-                                onChange={(e) => setEditingBankForm({ ...editingBankForm, v: e.target.value })}
-                                className="form-control-custom text-xs font-mono"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">DETSİS</label>
-                              <input
-                                type="text"
-                                value={editingBankForm.d}
-                                onChange={(e) => setEditingBankForm({ ...editingBankForm, d: e.target.value })}
-                                className="form-control-custom text-xs font-mono"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">Telefon</label>
-                              <input
-                                type="text"
-                                value={editingBankForm.t}
-                                onChange={(e) => setEditingBankForm({ ...editingBankForm, t: e.target.value })}
-                                className="form-control-custom text-xs font-mono"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">KEP Adresi</label>
-                              <input
-                                type="text"
-                                value={editingBankForm.k}
-                                onChange={(e) => setEditingBankForm({ ...editingBankForm, k: e.target.value })}
-                                className="form-control-custom text-xs font-mono"
-                              />
-                            </div>
-                            <div>
-                              <label className="text-[10px] font-bold text-slate-500 block mb-1">Adres</label>
-                              <input
-                                type="text"
-                                value={editingBankForm.a}
-                                onChange={(e) => setEditingBankForm({ ...editingBankForm, a: e.target.value })}
-                                className="form-control-custom text-xs"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex justify-end gap-2 pt-1">
-                            <button
-                              type="button"
-                              onClick={() => setEditingBankIdx(null)}
-                              className="px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer hover:bg-slate-500/10"
-                              style={{ borderColor: 'var(--border-primary)' }}
-                            >
-                              Vazgeç
-                            </button>
-                            <button
-                              type="submit"
-                              className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
-                            >
-                              <Save className="w-3.5 h-3.5" />
-                              <span>Değişiklikleri Kaydet</span>
-                            </button>
-                          </div>
-                        </form>
-                      );
-                    }
-
+                  groupedBankSections.map((section) => {
+                    const secMeta = BANK_CATEGORY_META[section.category];
                     return (
-                      <div
-                        key={`${b.c}-${originalIdx}`}
-                        className="p-3.5 rounded-2xl border transition-all"
-                        style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-primary)' }}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="font-bold text-slate-900 dark:text-slate-100 text-sm">{b.n}</div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {b.c && (
-                              <span className="text-[10px] px-2 py-0.5 rounded bg-slate-500/10 font-mono font-bold">
-                                Kod: {b.c}
-                              </span>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => handleStartEditBank(originalIdx, b)}
-                              className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white transition-colors cursor-pointer"
-                              title="Bu bankayı düzenle"
+                      <div key={section.category} className="space-y-2.5">
+                        {/* Grup Başlığı */}
+                        <div className="flex items-center justify-between px-1 pt-1">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border ${secMeta.badgeClass}`}
                             >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            {confirmDeleteBankIdx === originalIdx ? (
-                              <div className="flex items-center gap-1 bg-rose-500/10 border border-rose-500/30 rounded-lg px-1.5 py-0.5">
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteBank(originalIdx)}
-                                  className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer px-1"
-                                >
-                                  Sil
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setConfirmDeleteBankIdx(null)}
-                                  className="text-[10px] text-slate-500 hover:underline cursor-pointer px-1"
-                                >
-                                  İptal
-                                </button>
+                              {secMeta.label}
+                            </span>
+                            <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                              {secMeta.sectionTitle}
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-mono font-bold text-slate-400">
+                            {section.items.length} kayıt
+                          </span>
+                        </div>
+
+                        {section.items.map(({ bank: b, originalIdx, category }) => {
+                          const isEditingThis = editingBankIdx === originalIdx;
+                          const itemMeta = BANK_CATEGORY_META[category];
+
+                          if (isEditingThis) {
+                            return (
+                              <form
+                                key={`edit-${originalIdx}`}
+                                onSubmit={handleSaveEditBank}
+                                className="p-4 rounded-2xl border-2 border-indigo-500/50 space-y-3 animate-in fade-in duration-150"
+                                style={{ backgroundColor: 'var(--bg-elevated)' }}
+                              >
+                                <div className="flex items-center justify-between border-b pb-2" style={{ borderColor: 'var(--border-primary)' }}>
+                                  <span className="font-bold text-xs text-indigo-600 dark:text-indigo-400 flex items-center gap-1.5">
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                    <span>Kayıt Bilgilerini Düzenle</span>
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingBankIdx(null)}
+                                    className="p-1 rounded-lg hover:bg-slate-500/10 text-slate-400 cursor-pointer"
+                                  >
+                                    <X className="w-4 h-4" />
+                                  </button>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-500 block mb-1">Kategori</label>
+                                    <select
+                                      value={editingBankForm.cat || category}
+                                      onChange={(e) =>
+                                        setEditingBankForm({
+                                          ...editingBankForm,
+                                          cat: e.target.value as BankCategory,
+                                        })
+                                      }
+                                      className="form-control-custom text-xs font-bold"
+                                    >
+                                      <option value="kamu">Kamu Bankası</option>
+                                      <option value="ozel">Özel / Katılım</option>
+                                      <option value="mkk">MKK Kurumu</option>
+                                    </select>
+                                  </div>
+                                  <div className="sm:col-span-2">
+                                    <label className="text-[10px] font-bold text-slate-500 block mb-1">Kurum / Banka Adı *</label>
+                                    <input
+                                      type="text"
+                                      required
+                                      value={editingBankForm.n}
+                                      onChange={(e) => setEditingBankForm({ ...editingBankForm, n: e.target.value })}
+                                      className="form-control-custom text-xs font-bold"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-500 block mb-1">Banka Kodu</label>
+                                    <input
+                                      type="text"
+                                      value={editingBankForm.c}
+                                      onChange={(e) => setEditingBankForm({ ...editingBankForm, c: e.target.value })}
+                                      className="form-control-custom text-xs font-mono"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-500 block mb-1">VKN</label>
+                                    <input
+                                      type="text"
+                                      value={editingBankForm.v}
+                                      onChange={(e) => setEditingBankForm({ ...editingBankForm, v: e.target.value })}
+                                      className="form-control-custom text-xs font-mono"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-500 block mb-1">DETSİS</label>
+                                    <input
+                                      type="text"
+                                      value={editingBankForm.d}
+                                      onChange={(e) => setEditingBankForm({ ...editingBankForm, d: e.target.value })}
+                                      className="form-control-custom text-xs font-mono"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-500 block mb-1">Telefon</label>
+                                    <input
+                                      type="text"
+                                      value={editingBankForm.t}
+                                      onChange={(e) => setEditingBankForm({ ...editingBankForm, t: e.target.value })}
+                                      className="form-control-custom text-xs font-mono"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-500 block mb-1">KEP Adresi</label>
+                                    <input
+                                      type="text"
+                                      value={editingBankForm.k}
+                                      onChange={(e) => setEditingBankForm({ ...editingBankForm, k: e.target.value })}
+                                      className="form-control-custom text-xs font-mono"
+                                    />
+                                  </div>
+                                  <div>
+                                    <label className="text-[10px] font-bold text-slate-500 block mb-1">Açıklama / Adres</label>
+                                    <input
+                                      type="text"
+                                      value={editingBankForm.a}
+                                      onChange={(e) => setEditingBankForm({ ...editingBankForm, a: e.target.value })}
+                                      className="form-control-custom text-xs"
+                                    />
+                                  </div>
+                                </div>
+
+                                <div className="flex justify-end gap-2 pt-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingBankIdx(null)}
+                                    className="px-3 py-1.5 rounded-xl border text-xs font-bold cursor-pointer hover:bg-slate-500/10"
+                                    style={{ borderColor: 'var(--border-primary)' }}
+                                  >
+                                    Vazgeç
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    className="px-4 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+                                  >
+                                    <Save className="w-3.5 h-3.5" />
+                                    <span>Değişiklikleri Kaydet</span>
+                                  </button>
+                                </div>
+                              </form>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={`${b.c}-${originalIdx}`}
+                              className="p-3.5 rounded-2xl border transition-all"
+                              style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-primary)' }}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span
+                                    className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-md border shrink-0 ${itemMeta.badgeClass}`}
+                                  >
+                                    {itemMeta.label}
+                                  </span>
+                                  <span className="font-bold text-slate-900 dark:text-slate-100 text-sm">
+                                    {b.n}
+                                  </span>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {b.c && (
+                                    <span className="text-[10px] px-2 py-0.5 rounded bg-slate-500/10 font-mono font-bold">
+                                      Kod: {b.c}
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleStartEditBank(originalIdx, b)}
+                                    className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-600 hover:text-white transition-colors cursor-pointer"
+                                    title="Bu kaydı düzenle"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  {confirmDeleteBankIdx === originalIdx ? (
+                                    <div className="flex items-center gap-1 bg-rose-500/10 border border-rose-500/30 rounded-lg px-1.5 py-0.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteBank(originalIdx)}
+                                        className="text-[10px] font-bold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer px-1"
+                                      >
+                                        Sil
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => setConfirmDeleteBankIdx(null)}
+                                        className="text-[10px] text-slate-500 hover:underline cursor-pointer px-1"
+                                      >
+                                        İptal
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => setConfirmDeleteBankIdx(originalIdx)}
+                                      className="p-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white transition-colors cursor-pointer"
+                                      title="Bu kaydı sil"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                </div>
                               </div>
-                            ) : (
-                              <button
-                                type="button"
-                                onClick={() => setConfirmDeleteBankIdx(originalIdx)}
-                                className="p-1.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 hover:bg-rose-600 hover:text-white transition-colors cursor-pointer"
-                                title="Bu bankayı sil"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2.5 text-[11px]">
-                          <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-500/5">
-                            <span className="text-slate-500">VKN:</span>
-                            <div className="flex items-center gap-1 font-mono font-bold">
-                              <span>{b.v || '—'}</span>
-                              {b.v && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopy(b.v, `vkn-${originalIdx}`)}
-                                  className="p-1 hover:text-emerald-600 cursor-pointer"
-                                  title="Kopyala"
-                                >
-                                  {copiedKey === `vkn-${originalIdx}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                                </button>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2.5 text-[11px]">
+                                <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-500/5">
+                                  <span className="text-slate-500">VKN:</span>
+                                  <div className="flex items-center gap-1 font-mono font-bold">
+                                    <span>{b.v || '—'}</span>
+                                    {b.v && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopy(b.v, `vkn-${originalIdx}`)}
+                                        className="p-1 hover:text-emerald-600 cursor-pointer"
+                                        title="Kopyala"
+                                      >
+                                        {copiedKey === `vkn-${originalIdx}` ? (
+                                          <Check className="w-3 h-3 text-emerald-600" />
+                                        ) : (
+                                          <Copy className="w-3 h-3" />
+                                        )}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-500/5">
+                                  <span className="text-slate-500">DETSİS:</span>
+                                  <div className="flex items-center gap-1 font-mono font-bold">
+                                    <span>{b.d || '—'}</span>
+                                    {b.d && (
+                                      <button
+                                        type="button"
+                                        onClick={() => handleCopy(b.d, `detsis-${originalIdx}`)}
+                                        className="p-1 hover:text-emerald-600 cursor-pointer"
+                                        title="Kopyala"
+                                      >
+                                        {copiedKey === `detsis-${originalIdx}` ? (
+                                          <Check className="w-3 h-3 text-emerald-600" />
+                                        ) : (
+                                          <Copy className="w-3 h-3" />
+                                        )}
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="mt-2 p-1.5 rounded-lg bg-slate-500/5 flex items-center justify-between text-[11px]">
+                                <span className="text-slate-500 shrink-0 mr-2">KEP Adresi:</span>
+                                <div className="flex items-center gap-1 font-mono font-semibold truncate">
+                                  <span className="truncate">{b.k || '—'}</span>
+                                  {b.k && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleCopy(b.k, `kep-${originalIdx}`)}
+                                      className="p-1 hover:text-emerald-600 cursor-pointer shrink-0"
+                                      title="Kopyala"
+                                    >
+                                      {copiedKey === `kep-${originalIdx}` ? (
+                                        <Check className="w-3 h-3 text-emerald-600" />
+                                      ) : (
+                                        <Copy className="w-3 h-3" />
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+
+                              {(b.t || b.a) && (
+                                <div className="mt-2 pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500" style={{ borderColor: 'var(--border-primary)' }}>
+                                  {b.a && <span className="truncate max-w-full sm:max-w-[70%]" title={b.a}>📍 {b.a}</span>}
+                                  {b.t && <span className="font-mono font-semibold shrink-0">📞 {b.t}</span>}
+                                </div>
                               )}
                             </div>
-                          </div>
-
-                          <div className="flex items-center justify-between p-1.5 rounded-lg bg-slate-500/5">
-                            <span className="text-slate-500">DETSİS:</span>
-                            <div className="flex items-center gap-1 font-mono font-bold">
-                              <span>{b.d || '—'}</span>
-                              {b.d && (
-                                <button
-                                  type="button"
-                                  onClick={() => handleCopy(b.d, `detsis-${originalIdx}`)}
-                                  className="p-1 hover:text-emerald-600 cursor-pointer"
-                                  title="Kopyala"
-                                >
-                                  {copiedKey === `detsis-${originalIdx}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="mt-2 p-1.5 rounded-lg bg-slate-500/5 flex items-center justify-between text-[11px]">
-                          <span className="text-slate-500 shrink-0 mr-2">KEP Adresi:</span>
-                          <div className="flex items-center gap-1 font-mono font-semibold truncate">
-                            <span className="truncate">{b.k || '—'}</span>
-                            {b.k && (
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(b.k, `kep-${originalIdx}`)}
-                                className="p-1 hover:text-emerald-600 cursor-pointer shrink-0"
-                                title="Kopyala"
-                              >
-                                {copiedKey === `kep-${originalIdx}` ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        {(b.t || b.a) && (
-                          <div className="mt-2 pt-2 border-t flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500" style={{ borderColor: 'var(--border-primary)' }}>
-                            {b.a && <span className="truncate max-w-full sm:max-w-[70%]" title={b.a}>📍 {b.a}</span>}
-                            {b.t && <span className="font-mono font-semibold shrink-0">📞 {b.t}</span>}
-                          </div>
-                        )}
+                          );
+                        })}
                       </div>
                     );
                   })

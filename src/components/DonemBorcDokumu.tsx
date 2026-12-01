@@ -221,12 +221,15 @@ export const detectPeriodsFromHtml = (
     }
 
     trElements.forEach((tr) => {
+      // Dış sarmalayıcı (wrapper) satırları atla; yalnızca gerçek veri satırlarını incele
+      if (tr.querySelector('table')) return;
+
       // YALNIZCA doğrudan çocuk hücreler (td veya th)!
       // querySelectorAll KESİNLİKLE KULLANILMAZ (çünkü hücre içi div'ler sütun indeksini bozar)
       const directCells = Array.from(tr.children).filter(
         (c) => c.tagName === 'TD' || c.tagName === 'TH'
       );
-      if (directCells.length < 2) return;
+      if (directCells.length < 3) return;
 
       // Dönem hücresini bul
       let matchedPeriod = '';
@@ -271,12 +274,20 @@ export const detectPeriodsFromHtml = (
             break;
           }
         }
-        if (!primCell && periodColIdx + 1 < directCells.length) {
-          primCell = directCells[periodColIdx + 1];
-        }
       }
 
+      // Gerçek para tutarı içermeyen filtre/başlık satırlarını (ör. "2014/10 Devam") atla
       if (!primCell) return;
+      const primCellTxt = (primCell.textContent || '').trim();
+      if (!/\d+[\.,]\d{2}/.test(primCellTxt)) return;
+
+      // Satırdaki tüm parasal değerlerin toplamı 0 ise boş/hayalet satırdır; atla
+      const rowHasPositiveAmount = directCells.slice(periodColIdx + 1).some((c) => {
+        const t = (c.textContent || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
+        const num = parseFloat(t);
+        return !isNaN(num) && num > 0;
+      });
+      if (!rowHasPositiveAmount) return;
 
       // SADECE ve SADECE Prim Aslı (tutar) hücresi altı çizili/link mi?
       const isUnderlined = isPrimAsilCellUnderlined(primCell);
@@ -292,7 +303,9 @@ export const detectPeriodsFromHtml = (
       } else if (isUnderlined) {
         icraSet.add(normKey);
         icraSet.add(unpaddedKey);
-      } else {
+        isverenSet.delete(normKey);
+        isverenSet.delete(unpaddedKey);
+      } else if (!icraSet.has(normKey) && !icraSet.has(unpaddedKey)) {
         isverenSet.add(normKey);
         isverenSet.add(unpaddedKey);
       }
@@ -525,10 +538,18 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
               const donem = normalizeDonem(rawDonem);
               const unpadded = donem.replace(/\/0(\d)$/, '/$1');
               const rawVals = cols.slice(donemIdx + 1);
-              const vals = rawVals.length > 19 ? rawVals.slice(-19) : rawVals;
-              while (vals.length < 19) vals.push('0');
+              // Sadece en az 2 parasal sütunu bulunan ve toplamı 0 olmayan gerçek borç satırlarını ekle
+              const numericCount = rawVals.filter((v) => /\d+[\.,]\d{2}/.test(v)).length;
+              const hasPositiveVal = rawVals.some((v) => {
+                const n = parseFloat(v.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'));
+                return !isNaN(n) && n > 0;
+              });
+              if (numericCount >= 2 && hasPositiveVal) {
+                const vals = rawVals.length > 19 ? rawVals.slice(-19) : rawVals;
+                while (vals.length < 19) vals.push('0');
 
-              parsedRows.push({ donem, unpadded, line, vals });
+                parsedRows.push({ donem, unpadded, line, vals });
+              }
             }
           }
         }
@@ -564,17 +585,17 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
             // SGK Mevzuatı ve Kullanıcı Kuralı: 2026/7 ve 2026/8 altı çizili olmayıp KESİNLİKLE İŞVERENDE'dir!
             isIcra = false;
           } else if (
-            detectedNotIcra &&
-            (detectedNotIcra.has(donem) || detectedNotIcra.has(unpadded))
-          ) {
-            // HTML incelemesinde Prim Aslı altı çizili OLMADIĞI görüldü -> KESİNLİKLE İŞVERENDE
-            isIcra = false;
-          } else if (
             detectedIcra &&
             (detectedIcra.has(donem) || detectedIcra.has(unpadded))
           ) {
             // HTML incelemesinde Prim Aslı altı çizili link olarak tespit edildi -> İCRADA
             isIcra = true;
+          } else if (
+            detectedNotIcra &&
+            (detectedNotIcra.has(donem) || detectedNotIcra.has(unpadded))
+          ) {
+            // HTML incelemesinde Prim Aslı altı çizili OLMADIĞI görüldü -> KESİNLİKLE İŞVERENDE
+            isIcra = false;
           } else if (
             sortedDonemList.length >= 2 &&
             (donem === sortedDonemList[sortedDonemList.length - 1] ||

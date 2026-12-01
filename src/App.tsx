@@ -244,11 +244,16 @@ export default function App() {
     setTimeout(() => setToastMessage(null), 3000);
   };
 
+  const parseFaizOrani = (val: string): number => {
+    const parsed = parseFloat(val.replace(',', '.'));
+    return !isNaN(parsed) && parsed >= 0 ? parsed : 39;
+  };
+
   const handlePlanTipiChange = (newPlan: 'kanuni' | 'esit') => {
     setPlanTipi(newPlan);
     const borc = parseTL(borcInput);
     const pesinat = parseTL(pesinatInput);
-    const faiz = parseFloat(faizOraniInput) || 39;
+    const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(borc, taksitSayisi, pesinat, pesinatTarihi, faiz, newPlan, pesinatDahilMi);
     setHesapSonucu(res);
     showToast(newPlan === 'kanuni' ? '6183 m.48 Resmî Kanuni Plan (artan faizli) seçildi.' : 'Eşit sabit taksitli plan seçildi.');
@@ -258,7 +263,7 @@ export default function App() {
     setPesinatDahilMi(newPd);
     const borc = parseTL(borcInput);
     const pesinat = parseTL(pesinatInput);
-    const faiz = parseFloat(faizOraniInput) || 39;
+    const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(borc, taksitSayisi, pesinat, pesinatTarihi, faiz, planTipi, newPd);
     setHesapSonucu(res);
     showToast(newPd ? 'Peşinat tablonun 1. sırasına dahil edildi.' : 'Peşinat tablodan ayrıldı.');
@@ -274,7 +279,7 @@ export default function App() {
       setBorcInput(formatTL(numeric));
       const autoPesinat = Math.round((numeric / taksitSayisi) * 100) / 100;
       setPesinatInput(formatTL(autoPesinat));
-      const faiz = parseFloat(faizOraniInput) || 39;
+      const faiz = parseFaizOrani(faizOraniInput);
       const res = calculate6183(numeric, taksitSayisi, autoPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
       setHesapSonucu(res);
     }
@@ -285,8 +290,30 @@ export default function App() {
     const num = parseTL(val);
     if (!isNaN(num) && num >= 0) {
       const borc = parseTL(borcInput);
-      const faiz = parseFloat(faizOraniInput) || 39;
+      const faiz = parseFaizOrani(faizOraniInput);
       const res = calculate6183(borc, taksitSayisi, num, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
+      setHesapSonucu(res);
+    }
+  };
+
+  const handlePesinatTarihiChange = (newDate: string) => {
+    setPesinatTarihi(newDate);
+    const borc = parseTL(borcInput);
+    if (borc > 0 && newDate) {
+      const pesinat = parseTL(pesinatInput);
+      const faiz = parseFaizOrani(faizOraniInput);
+      const res = calculate6183(borc, taksitSayisi, pesinat, newDate, faiz, planTipi, pesinatDahilMi);
+      setHesapSonucu(res);
+    }
+  };
+
+  const handleFaizOraniChange = (val: string) => {
+    setFaizOraniInput(val);
+    const borc = parseTL(borcInput);
+    const parsed = parseFloat(val.replace(',', '.'));
+    if (borc > 0 && !isNaN(parsed) && parsed >= 0) {
+      const pesinat = parseTL(pesinatInput);
+      const res = calculate6183(borc, taksitSayisi, pesinat, pesinatTarihi, parsed, planTipi, pesinatDahilMi);
       setHesapSonucu(res);
     }
   };
@@ -294,7 +321,7 @@ export default function App() {
   const runCalculation = () => {
     const borc = parseTL(borcInput);
     const pesinat = parseTL(pesinatInput);
-    const faiz = parseFloat(faizOraniInput) || 39;
+    const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(borc, taksitSayisi, pesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
     setHesapSonucu(res);
     trackEvent('tecil_hesaplama_yapildi', {
@@ -312,7 +339,7 @@ export default function App() {
     const borc = parseTL(borcInput);
     const autoPesinat = Math.round((borc / newVade) * 100) / 100;
     setPesinatInput(formatTL(autoPesinat));
-    const faiz = parseFloat(faizOraniInput) || 39;
+    const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(borc, newVade, autoPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
     setHesapSonucu(res);
     showToast(`${newVade} aylık vade seçildi ve ilk taksit otomatik hesaplandı.`);
@@ -327,7 +354,7 @@ export default function App() {
     // Taksit sayısı girilince peşinatı doğrudan otomatik hesapla (Borç / Taksit Sayısı)
     const autoPesinat = Math.round((borc / validVade) * 100) / 100;
     setPesinatInput(formatTL(autoPesinat));
-    const faiz = parseFloat(faizOraniInput) || 39;
+    const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(borc, validVade, autoPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
     setHesapSonucu(res);
   };
@@ -337,7 +364,7 @@ export default function App() {
     setBorcInput(formatTL(newBorc));
     const pesinatVal = newPesinat !== undefined ? newPesinat : Math.round((newBorc / taksitSayisi) * 100) / 100;
     setPesinatInput(formatTL(pesinatVal));
-    const faiz = parseFloat(faizOraniInput) || 39;
+    const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(newBorc, taksitSayisi, pesinatVal, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
     setHesapSonucu(res);
   };
@@ -346,7 +373,7 @@ export default function App() {
     if (isNaN(newPesinat) || newPesinat < 0) return;
     setPesinatInput(formatTL(newPesinat));
     const borc = parseTL(borcInput);
-    const faiz = parseFloat(faizOraniInput) || 39;
+    const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(borc, taksitSayisi, newPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
     setHesapSonucu(res);
   };
@@ -406,7 +433,7 @@ export default function App() {
       setBorcInput(formatted);
       const autoPesinat = Math.round((amount / taksitSayisi) * 100) / 100;
       setPesinatInput(formatTL(autoPesinat));
-      const faiz = parseFloat(faizOraniInput) || 39;
+      const faiz = parseFaizOrani(faizOraniInput);
       const res = calculate6183(amount, taksitSayisi, autoPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
       setHesapSonucu(res);
       showToast(`SGK dökümündeki tutar (${formatted} ₺) aktarıldı. İlk taksit (${formatTL(autoPesinat)} ₺) tecil planına yansıtıldı.`);
@@ -518,7 +545,7 @@ export default function App() {
           bilancoData={{ dv: bDv, stok: bStok, ky: bKy }}
           isletmeData={{ kasa: iKasa, banka: iBanka, alacak: iAlacak, borclar: iBorc }}
           initialBorclu={borcluInfo}
-          faizOrani={parseFloat(faizOraniInput) || 39}
+          faizOrani={parseFaizOrani(faizOraniInput)}
         />
 
         {/* Calculation Input Card */}
@@ -670,7 +697,7 @@ export default function App() {
                 <input
                   type="date"
                   value={pesinatTarihi}
-                  onChange={(e) => setPesinatTarihi(e.target.value)}
+                  onChange={(e) => handlePesinatTarihiChange(e.target.value)}
                   className="form-control-custom font-bold"
                 />
               </div>
@@ -684,7 +711,7 @@ export default function App() {
                   <input
                     type="text"
                     value={faizOraniInput}
-                    onChange={(e) => setFaizOraniInput(e.target.value)}
+                    onChange={(e) => handleFaizOraniChange(e.target.value)}
                     className="form-control-custom pr-9 font-bold text-teal-600"
                   />
                   <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">%</span>

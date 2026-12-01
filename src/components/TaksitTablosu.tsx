@@ -272,7 +272,7 @@ export const TaksitTablosu: React.FC<TaksitTablosuProps> = ({
           <span>SGK Resmî 6183 Sayılı Kanun Madde 48 Gün Esaslı Formülü:</span>
         </div>
         <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-          SGK taksitlendirmelerinde taksit vadeleri takip eden ayların son günü olarak belirlenir. Tecil faizi, müracaat tarihinden her bir taksitin ödeme tarihine kadar geçen gün sayısı üzerinden basit faizle hesaplanır:{' '}
+          SGK taksitlendirmelerinde taksit vadeleri takip eden ayların son günü olarak belirlenir (hafta sonuna denk gelen vadeler takip eden ilk iş günü Pazartesiye ötelenir). Tecil faizi, müracaat tarihinden her bir taksitin ödeme tarihine kadar geçen gün sayısı üzerinden basit faizle hesaplanır:{' '}
           <span className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 font-bold text-teal-800 dark:text-teal-200 border border-teal-500/30">
             Tecil Faizi = (Taksit Ana Parası × Yıllık Faiz Oranı × Gün Sayısı) / 36.000
           </span>

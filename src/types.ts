@@ -33,4 +33,5 @@ export interface Banka {
   d: string; // DETSİS
   a: string; // Adres
   t: string; // Telefon
+  cat?: 'kamu' | 'ozel' | 'mkk'; // Kategori
 }
