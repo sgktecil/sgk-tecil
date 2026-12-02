@@ -55,19 +55,26 @@ export function addMonthsToDate(dateStr: string, months: number): string {
     const y = parseInt(parts[0], 10);
     const m = parseInt(parts[1], 10) - 1;
     const d = parseInt(parts[2], 10);
-    const dt = new Date(y, m + months, d);
-    const resY = dt.getFullYear();
-    const resM = String(dt.getMonth() + 1).padStart(2, '0');
-    const resD = String(dt.getDate()).padStart(2, '0');
-    return `${resY}-${resM}-${resD}`;
+    if (!isNaN(y) && !isNaN(m) && !isNaN(d)) {
+      const targetMonthIndex = m + months;
+      const targetYear = y + Math.floor(targetMonthIndex / 12);
+      const targetMonth = ((targetMonthIndex % 12) + 12) % 12;
+      const lastDayOfTarget = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+      const clampedDay = Math.min(d, lastDayOfTarget);
+      const resM = String(targetMonth + 1).padStart(2, '0');
+      const resD = String(clampedDay).padStart(2, '0');
+      return `${targetYear}-${resM}-${resD}`;
+    }
   }
-  const d = new Date(dateStr);
-  if (isNaN(d.getTime())) return dateStr;
-  d.setMonth(d.getMonth() + months);
-  const resY = d.getFullYear();
-  const resM = String(d.getMonth() + 1).padStart(2, '0');
-  const resD = String(d.getDate()).padStart(2, '0');
-  return `${resY}-${resM}-${resD}`;
+  const dt = new Date(dateStr);
+  if (isNaN(dt.getTime())) return dateStr;
+  const origDay = dt.getDate();
+  const targetMonthIndex = dt.getMonth() + months;
+  const targetYear = dt.getFullYear() + Math.floor(targetMonthIndex / 12);
+  const targetMonth = ((targetMonthIndex % 12) + 12) % 12;
+  const lastDayOfTarget = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  const clampedDay = Math.min(origDay, lastDayOfTarget);
+  return `${targetYear}-${String(targetMonth + 1).padStart(2, '0')}-${String(clampedDay).padStart(2, '0')}`;
 }
 
 export function getEndOfMonth(baseDateStr: string, monthOffset: number): string {
@@ -145,7 +152,7 @@ export function calculate6183(
   let toplamFaiz = 0;
 
   if (pesinat > 0) {
-    // 1. Satır: Peşinat (Ödeme Tarihi: Başlangıç/Müracaat Tarihi, Faizsiz)
+    // 1. Satır: Peşinat (Ödeme Tarihi: Başlangıç/Talep Tarihi, Faizsiz)
     taksitler.push({
       no: 'Peşinat',
       vadeTarihi: formatDateTR(baslangicTarihi),
@@ -160,15 +167,22 @@ export function calculate6183(
 
     const vadeliTaksitSayisi = n > 1 ? n - 1 : 0;
     if (vadeliTaksitSayisi > 0 && kalanBorc > 0) {
-      const tabanAnaPara = Math.floor((kalanBorc / vadeliTaksitSayisi) * 100) / 100;
-      const kurusFarki = Math.round((kalanBorc - tabanAnaPara * vadeliTaksitSayisi) * 100) / 100;
+      const rawAvg = kalanBorc / vadeliTaksitSayisi;
+      const roundedTaban = Math.round(rawAvg * 100) / 100;
+      const roundedDiff = Math.round((kalanBorc - roundedTaban * vadeliTaksitSayisi) * 100) / 100;
+      const useFirstDiff = roundedTaban + roundedDiff >= 0;
+      const tabanAnaPara = useFirstDiff ? roundedTaban : Math.floor(rawAvg * 100) / 100;
+      const kurusFarki = useFirstDiff
+        ? roundedDiff
+        : Math.round((kalanBorc - tabanAnaPara * vadeliTaksitSayisi) * 100) / 100;
       let mevcutKalan = kalanBorc;
 
       for (let i = 1; i <= vadeliTaksitSayisi; i++) {
         const taksitNo = i + 1; // 2, 3, 4, ... n
-        const vadeISO = shiftWeekendToMonday(getEndOfMonth(baslangicTarihi, i)); // Takip eden ayların son günü (hafta sonu -> Pazartesi)
+        const vadeISO = shiftWeekendToMonday(addMonthsToDate(baslangicTarihi, i)); // Talep günü bazlı (hafta sonu -> Pazartesi)
         const gunSayisi = getDaysBetween(baslangicTarihi, vadeISO);
-        const anaParaPayi = i === vadeliTaksitSayisi ? Math.round((tabanAnaPara + kurusFarki) * 100) / 100 : tabanAnaPara;
+        const isDiffRow = useFirstDiff ? i === 1 : i === vadeliTaksitSayisi;
+        const anaParaPayi = isDiffRow ? Math.round((tabanAnaPara + kurusFarki) * 100) / 100 : tabanAnaPara;
 
         let taksitFaizi = 0;
         if (planTipi === 'kanuni') {
@@ -199,15 +213,22 @@ export function calculate6183(
     }
   } else {
     // Peşinatsız Tecil: 1'den n'e kadar vadeli taksitler
-    const tabanAnaPara = Math.floor((borc / n) * 100) / 100;
-    const kurusFarki = Math.round((borc - tabanAnaPara * n) * 100) / 100;
+    const rawAvg = borc / n;
+    const roundedTaban = Math.round(rawAvg * 100) / 100;
+    const roundedDiff = Math.round((borc - roundedTaban * n) * 100) / 100;
+    const useFirstDiff = roundedTaban + roundedDiff >= 0;
+    const tabanAnaPara = useFirstDiff ? roundedTaban : Math.floor(rawAvg * 100) / 100;
+    const kurusFarki = useFirstDiff
+      ? roundedDiff
+      : Math.round((borc - tabanAnaPara * n) * 100) / 100;
     let mevcutKalan = borc;
 
     for (let i = 1; i <= n; i++) {
       const taksitNo = i;
-      const vadeISO = shiftWeekendToMonday(getEndOfMonth(baslangicTarihi, i));
+      const vadeISO = shiftWeekendToMonday(addMonthsToDate(baslangicTarihi, i));
       const gunSayisi = getDaysBetween(baslangicTarihi, vadeISO);
-      const anaParaPayi = i === n ? Math.round((tabanAnaPara + kurusFarki) * 100) / 100 : tabanAnaPara;
+      const isDiffRow = useFirstDiff ? i === 1 : i === n;
+      const anaParaPayi = isDiffRow ? Math.round((tabanAnaPara + kurusFarki) * 100) / 100 : tabanAnaPara;
 
       let taksitFaizi = 0;
       if (planTipi === 'kanuni') {

@@ -139,7 +139,7 @@ export const TaksitTablosu: React.FC<TaksitTablosuProps> = ({
             </div>
             <p className="text-xs text-slate-500 font-medium mt-0.5">
               {planTipi === 'kanuni'
-                ? '6183 sayılı Kanun m. 48 uyarınca ay sonu vadelerine göre basit gün faizli resmî cetvel'
+                ? '6183 sayılı Kanun m. 48 uyarınca talep günü bazlı vadelerine göre basit gün faizli resmî cetvel'
                 : 'Toplam tecil faizinin vadeli taksitlere eşit paylaştırıldığı ortalama taksit planı'}
             </p>
           </div>
@@ -157,7 +157,7 @@ export const TaksitTablosu: React.FC<TaksitTablosuProps> = ({
                     ? 'bg-teal-600 text-white shadow-sm'
                     : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                 }`}
-                title="SGK ve Maliye sistemindeki ay sonu vadeli artan faizli resmî taksit planı"
+                title="SGK 6183 m.48 talep günü vadeli artan faizli resmî taksit planı"
               >
                 <Scale className="w-3.5 h-3.5" />
                 <span>6183 m.48 Resmî Plan</span>
@@ -272,7 +272,7 @@ export const TaksitTablosu: React.FC<TaksitTablosuProps> = ({
           <span>SGK Resmî 6183 Sayılı Kanun Madde 48 Gün Esaslı Formülü:</span>
         </div>
         <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
-          SGK taksitlendirmelerinde taksit vadeleri takip eden ayların son günü olarak belirlenir (hafta sonuna denk gelen vadeler takip eden ilk iş günü Pazartesiye ötelenir). Tecil faizi, müracaat tarihinden her bir taksitin ödeme tarihine kadar geçen gün sayısı üzerinden basit faizle hesaplanır:{' '}
+          SGK taksitlendirmelerinde taksit vadeleri talep (peşinat) gününü takip eden ayların aynı günü olarak belirlenir (kısa aylarda ayın son gününe sabitlenir, hafta sonuna denk gelen vadeler takip eden ilk iş günü Pazartesiye ötelenir). Tecil faizi, müracaat tarihinden her bir taksitin ödeme tarihine kadar geçen gün sayısı üzerinden basit faizle hesaplanır:{' '}
           <span className="px-1.5 py-0.5 rounded bg-white/80 dark:bg-slate-900/80 font-bold text-teal-800 dark:text-teal-200 border border-teal-500/30">
             Tecil Faizi = (Taksit Ana Parası × Yıllık Faiz Oranı × Gün Sayısı) / 36.000
           </span>

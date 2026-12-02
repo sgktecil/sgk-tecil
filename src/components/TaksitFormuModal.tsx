@@ -222,8 +222,8 @@ export const TaksitFormuModal: React.FC<TaksitFormuModalProps> = ({
     const numTaksit = parseInt(cleanedTaksit, 10) || taksitSayisi || 1;
     const numPesinat = parseTL(customPesinat);
     const faiz = faizOrani || 39;
-    return calculate6183(numBorc, numTaksit, numPesinat, getTodayDateISO(), faiz);
-  }, [customBorc, customTaksit, customPesinat, faizOrani, taksitSayisi]);
+    return calculate6183(numBorc, numTaksit, numPesinat, pesinatTarihi || getTodayDateISO(), faiz);
+  }, [customBorc, customTaksit, customPesinat, faizOrani, taksitSayisi, pesinatTarihi]);
 
   // Kullanıcı kesin kuralı: Formdaki tarih her zaman işlemin yapıldığı güncel işlem tarihi (işlem günü) olmalıdır
   const [customTarih, setCustomTarih] = useState(() => getIslemTarihi());
