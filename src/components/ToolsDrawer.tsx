@@ -1809,9 +1809,22 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                     <div className="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-500/30 text-xs space-y-1.5">
                       <div className="font-extrabold text-teal-900 dark:text-teal-200 flex items-center justify-between gap-2 flex-wrap">
                         <span>📢 SGK Genelge 2026/24 — %18 Tecil Faizi Uygulaması (03.12.2026)</span>
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-600 text-white font-bold">
-                          Son Başvuru &amp; Peşinat: 01.02.2027
-                        </span>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              document
+                                .getElementById('knowledge-item-2026-24-ikinci-bolum-ornekler')
+                                ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-2xs transition-colors cursor-pointer"
+                          >
+                            💡 Örneklere Git
+                          </button>
+                          <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-600 text-white font-bold">
+                            Son Başvuru &amp; Peşinat: 01.02.2027
+                          </span>
+                        </div>
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
                         <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-teal-500/20">
@@ -1849,6 +1862,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                       filteredKnowledge.map((item) => (
                         <div
                           key={item.id}
+                          id={`knowledge-item-${item.id}`}
                           className="p-4 rounded-2xl border space-y-2.5"
                           style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-primary)' }}
                         >
