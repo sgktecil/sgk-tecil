@@ -91,56 +91,168 @@ export const normalizeDonem = (raw: string): string => {
   return clean;
 };
 
+const cleanCssToken = (raw: string): string =>
+  (raw || '').toLowerCase().replace(/!important/gi, '').trim();
+
 const isRedColorValue = (rawColor: string): boolean => {
-  if (!rawColor) return false;
-  const c = rawColor.toLowerCase().trim();
-  if (c === 'red' || c === 'crimson' || c === 'darkred' || c === '#f00' || c === '#ff0000' || c === '#e00' || c === '#c00') {
+  const c = cleanCssToken(rawColor);
+  if (!c) return false;
+  if (
+    c === 'red' ||
+    c === 'crimson' ||
+    c === 'darkred' ||
+    c === 'firebrick' ||
+    c === 'indianred' ||
+    c === 'maroon' ||
+    c === 'orangered' ||
+    c === 'tomato' ||
+    c === 'brown'
+  ) {
     return true;
   }
-  const hexMatch = c.match(/^#([0-9a-f]{6})$/i);
-  if (hexMatch) {
-    const r = parseInt(hexMatch[1].slice(0, 2), 16);
-    const g = parseInt(hexMatch[1].slice(2, 4), 16);
-    const b = parseInt(hexMatch[1].slice(4, 6), 16);
-    return r >= 150 && g <= 90 && b <= 90;
+  const hex3 = c.match(/^#([0-9a-f]{3})$/i);
+  if (hex3) {
+    const r = parseInt(hex3[1][0], 16) * 17;
+    const g = parseInt(hex3[1][1], 16) * 17;
+    const b = parseInt(hex3[1][2], 16) * 17;
+    return r >= 120 && r > g * 1.45 && r > b * 1.45;
   }
-  const rgbMatch = c.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  const hex6 = c.match(/^#([0-9a-f]{6})$/i);
+  if (hex6) {
+    const r = parseInt(hex6[1].slice(0, 2), 16);
+    const g = parseInt(hex6[1].slice(2, 4), 16);
+    const b = parseInt(hex6[1].slice(4, 6), 16);
+    return r >= 120 && r > g * 1.45 && r > b * 1.45;
+  }
+  const rgbMatch = c.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
   if (rgbMatch) {
     const r = parseInt(rgbMatch[1], 10);
     const g = parseInt(rgbMatch[2], 10);
     const b = parseInt(rgbMatch[3], 10);
-    return r >= 150 && g <= 90 && b <= 90;
+    return r >= 120 && r > g * 1.45 && r > b * 1.45;
   }
   return false;
 };
 
 const isBlueColorValue = (rawColor: string): boolean => {
-  if (!rawColor) return false;
-  const c = rawColor.toLowerCase().trim();
-  if (c === 'blue' || c === 'navy' || c === '#00f' || c === '#0000ff') {
+  const c = cleanCssToken(rawColor);
+  if (!c) return false;
+  if (
+    c === 'blue' ||
+    c === 'navy' ||
+    c === 'darkblue' ||
+    c === 'mediumblue' ||
+    c === 'royalblue' ||
+    c === 'dodgerblue' ||
+    c === 'steelblue' ||
+    c === 'cornflowerblue' ||
+    c === 'midnightblue'
+  ) {
     return true;
   }
-  const rgbMatch = c.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  const hex3 = c.match(/^#([0-9a-f]{3})$/i);
+  if (hex3) {
+    const r = parseInt(hex3[1][0], 16) * 17;
+    const g = parseInt(hex3[1][1], 16) * 17;
+    const b = parseInt(hex3[1][2], 16) * 17;
+    return b >= 120 && b > r * 1.4;
+  }
+  const hex6 = c.match(/^#([0-9a-f]{6})$/i);
+  if (hex6) {
+    const r = parseInt(hex6[1].slice(0, 2), 16);
+    const g = parseInt(hex6[1].slice(2, 4), 16);
+    const b = parseInt(hex6[1].slice(4, 6), 16);
+    return b >= 120 && b > r * 1.4;
+  }
+  const rgbMatch = c.match(/rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i);
   if (rgbMatch) {
     const r = parseInt(rgbMatch[1], 10);
     const g = parseInt(rgbMatch[2], 10);
     const b = parseInt(rgbMatch[3], 10);
-    return b >= 140 && r <= 90 && g <= 130;
+    return b >= 120 && b > r * 1.4;
   }
   return false;
+};
+
+const extractCssClassStyles = (doc: Document): Map<string, string> => {
+  const map = new Map<string, string>();
+  const styleTags = Array.from(doc.querySelectorAll('style'));
+  styleTags.forEach((styleEl) => {
+    const css = (styleEl.textContent || '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const ruleRegex = /([^{}]+)\{([^{}]+)\}/g;
+    let m: RegExpExecArray | null;
+    while ((m = ruleRegex.exec(css)) !== null) {
+      const selectors = m[1].split(',');
+      const decl = m[2].trim();
+      selectors.forEach((sel) => {
+        const classMatches = sel.match(/\.[a-zA-Z0-9_-]+/g);
+        if (!classMatches) return;
+        classMatches.forEach((cls) => {
+          const key = cls.slice(1).toLowerCase();
+          const prev = map.get(key) || '';
+          map.set(key, prev ? `${prev};${decl}` : decl);
+        });
+      });
+    }
+  });
+  return map;
+};
+
+const getCssPropValues = (styleStr: string, propRegex: RegExp): string[] => {
+  const values: string[] = [];
+  styleStr.split(';').forEach((decl) => {
+    const colonIdx = decl.indexOf(':');
+    if (colonIdx === -1) return;
+    const prop = decl.slice(0, colonIdx).trim().toLowerCase();
+    const val = decl.slice(colonIdx + 1).trim().toLowerCase();
+    if (propRegex.test(prop) && val) {
+      values.push(val);
+    }
+  });
+  return values;
+};
+
+const hasPositiveIcraClassToken = (classAttr: string): boolean => {
+  const tokens = classAttr.toLowerCase().split(/\s+/).filter(Boolean);
+  return tokens.some((cls) => {
+    if (/^(?:no|non|un|not)[-_]?/i.test(cls) || /(?:degil|suz|siz|isveren)/i.test(cls)) {
+      return false;
+    }
+    return /(?:^|[-_])(?:underline|underlined|alticizili|alti[-_]?cizili|cizili|icra\w*|red[-_]?link|kirmizi\w*)(?:$|[-_])/i.test(
+      cls
+    );
+  });
 };
 
 // Hücrede gerçek icra işareti (kırmızı renk ve/veya altı çizili stil) olup olmadığını denetler
 // NOT: SGK sisteminde icrada olmayan borçlar da (ör. 2026/10) mavi <a> linki olarak gösterilir;
 // bu nedenle yalnızca <a> etiketi bulunması tek başına "icrada" sayılmaz!
 export const inspectPrimAsilCell = (
-  cell: Element | null
-): { explicitIcra: boolean; hasBareLink: boolean; hasAnyLink: boolean } => {
-  if (!cell) return { explicitIcra: false, hasBareLink: false, hasAnyLink: false };
+  cell: Element | null,
+  classCssMap?: Map<string, string>
+): {
+  explicitIcra: boolean;
+  explicitIsveren: boolean;
+  hasBareLink: boolean;
+  hasAnyLink: boolean;
+  signature: string;
+} => {
+  if (!cell) {
+    return {
+      explicitIcra: false,
+      explicitIsveren: false,
+      hasBareLink: false,
+      hasAnyLink: false,
+      signature: '',
+    };
+  }
 
   let explicitIcra = false;
+  let hasAnyBlue = false;
+  let hasAnyNoneDeco = false;
   let hasAnyLink = false;
   let hasBareLink = false;
+  const sigParts: string[] = [];
 
   const allNodes = [cell, ...Array.from(cell.querySelectorAll('*'))];
   for (const node of allNodes) {
@@ -148,44 +260,90 @@ export const inspectPrimAsilCell = (
     if (!/\d/.test(nodeText)) continue;
 
     const tag = node.tagName;
-    const styleAttr = (node.getAttribute('style') || '').toLowerCase();
+    const inlineStyle = (node.getAttribute('style') || '').toLowerCase();
     const colorAttr = (node.getAttribute('color') || '').toLowerCase();
     const classAttr = (node.getAttribute('class') || '').toLowerCase();
+    const titleAttr = `${node.getAttribute('title') || ''} ${node.getAttribute('aria-label') || ''}`.toLowerCase();
 
-    const hasNoneDecoration = /text-decoration(?:-line)?\s*:\s*none\b/i.test(styleAttr);
-    const hasUnderlineStyle =
-      /text-decoration(?:-line)?\s*:\s*underline\b/i.test(styleAttr) && !hasNoneDecoration;
+    let resolvedClassCss = '';
+    if (classCssMap && classAttr) {
+      classAttr
+        .split(/\s+/)
+        .filter(Boolean)
+        .forEach((cls) => {
+          const css = classCssMap.get(cls);
+          if (css) resolvedClassCss += `;${css}`;
+        });
+    }
+    const combinedStyle = `${resolvedClassCss};${inlineStyle}`.toLowerCase();
 
-    const styleColorMatch = styleAttr.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
-    const styleColor = styleColorMatch ? styleColorMatch[1] : '';
-    const hasRed = isRedColorValue(colorAttr) || isRedColorValue(styleColor);
-    const hasBlue = isBlueColorValue(colorAttr) || isBlueColorValue(styleColor);
+    const decoVals = getCssPropValues(combinedStyle, /^text-decoration(?:-line)?$/);
+    const decoColorVals = getCssPropValues(combinedStyle, /^text-decoration-color$/);
+    const borderBottomVals = getCssPropValues(combinedStyle, /^border-bottom(?:-color|-style)?$/);
+    const colorVals = getCssPropValues(combinedStyle, /^color$/);
 
+    const lastDeco = decoVals.length > 0 ? decoVals[decoVals.length - 1] : '';
+    const hasNoneDecoration = /\bnone\b/i.test(lastDeco) && !/\bunderline\b/i.test(lastDeco);
+    const hasUnderlineStyle = /\bunderline\b/i.test(lastDeco) && !/\bnone\b/i.test(lastDeco);
+    const hasRedBorderUnderline = borderBottomVals.some(
+      (v) => !/\bnone\b/i.test(v) && isRedColorValue(v.split(/\s+/).pop() || v)
+    );
+    const hasRedDecoColor = decoColorVals.some((v) => isRedColorValue(v));
+
+    const activeStyleColor = colorVals.length > 0 ? colorVals[colorVals.length - 1] : '';
+    const hasRed = isRedColorValue(colorAttr) || isRedColorValue(activeStyleColor) || hasRedDecoColor;
+    const hasBlue = isBlueColorValue(colorAttr) || isBlueColorValue(activeStyleColor);
+
+    if (hasBlue) hasAnyBlue = true;
+    if (hasNoneDecoration) hasAnyNoneDeco = true;
+
+    let nodeExplicitIcra = false;
     if ((tag === 'U' || tag === 'INS') && !hasNoneDecoration) {
-      explicitIcra = true;
+      nodeExplicitIcra = true;
     }
-    if (hasUnderlineStyle || hasRed) {
-      explicitIcra = true;
+    if (hasUnderlineStyle || hasRed || hasRedBorderUnderline) {
+      nodeExplicitIcra = true;
     }
-    if (
-      classAttr.includes('underline') ||
-      classAttr.includes('alticizili') ||
-      classAttr.includes('alti-cizili') ||
-      classAttr.includes('cizili') ||
-      /\bicra\b/.test(classAttr)
-    ) {
+    if (hasPositiveIcraClassToken(classAttr)) {
+      nodeExplicitIcra = true;
+    }
+    if (/\bicra\b/i.test(titleAttr) && !/icrada\s*değil|isveren/i.test(titleAttr)) {
+      nodeExplicitIcra = true;
+    }
+
+    if (nodeExplicitIcra) {
       explicitIcra = true;
     }
 
     if (tag === 'A') {
       hasAnyLink = true;
-      if (!hasNoneDecoration && !hasBlue && !explicitIcra) {
+      if (!hasNoneDecoration && !hasBlue && !nodeExplicitIcra) {
         hasBareLink = true;
       }
     }
+
+    const normClasses = classAttr.split(/\s+/).filter(Boolean).sort().join('.');
+    const sigToken = [
+      tag,
+      normClasses ? `c:${normClasses}` : '',
+      colorAttr ? `ca:${cleanCssToken(colorAttr)}` : '',
+      activeStyleColor ? `sc:${cleanCssToken(activeStyleColor)}` : '',
+      lastDeco ? `td:${cleanCssToken(lastDeco)}` : '',
+    ]
+      .filter(Boolean)
+      .join('|');
+    if (sigToken) sigParts.push(sigToken);
   }
 
-  return { explicitIcra, hasBareLink, hasAnyLink };
+  const explicitIsveren = !explicitIcra && hasAnyBlue && (hasAnyNoneDeco || hasAnyLink);
+
+  return {
+    explicitIcra,
+    explicitIsveren,
+    hasBareLink,
+    hasAnyLink,
+    signature: sigParts.join('>') || 'PLAIN',
+  };
 };
 
 export const isPrimAsilCellUnderlined = (cell: Element | null): boolean => {
@@ -200,38 +358,63 @@ export const detectPeriodsFromHtml = (
   icraSet: Set<string>;
   isverenSet: Set<string>;
   summary: string;
+  hasHtmlStructure: boolean;
 } => {
   const icraSet = new Set<string>();
   const isverenSet = new Set<string>();
+  let hasHtmlStructure = false;
 
   if (!html || !html.trim()) {
-    return { icraSet, isverenSet, summary: '' };
+    return { icraSet, isverenSet, summary: '', hasHtmlStructure: false };
   }
 
   try {
+    // Windows panosundan gelen parça tablo (<tr>/<td>/<tbody>) HTML'lerini <table> içine sar ki DOMParser satırları silmesin
+    let normalizedHtml = html
+      .replace(/<!--\s*StartFragment\s*-->/gi, '')
+      .replace(/<!--\s*EndFragment\s*-->/gi, '');
+    if (/<(?:tr|td|th|tbody|thead)\b/i.test(normalizedHtml) && !/<table\b/i.test(normalizedHtml)) {
+      normalizedHtml = `<table><tbody>${normalizedHtml}</tbody></table>`;
+    }
+
     const parser = new DOMParser();
-    const doc = parser.parseFromString(html, 'text/html');
+    const doc = parser.parseFromString(normalizedHtml, 'text/html');
+    const classCssMap = extractCssClassStyles(doc);
 
     // 1. YÖNTEM: Tablo satırlarını (tr) incele
     const trElements = Array.from(doc.querySelectorAll('tr'));
+    if (trElements.length > 0) hasHtmlStructure = true;
 
+    let headerPeriodIdx = -1;
     let headerPrimIdx = -1;
 
     for (const tr of trElements) {
-      const ths = Array.from(tr.children);
-      if (ths.some((c) => c.tagName === 'TH')) {
-        ths.forEach((th, idx) => {
-          const txt = (th.textContent || '').toLowerCase().trim();
-          if (
-            (txt.includes('prim') && (txt.includes('asıl') || txt.includes('asil') || txt.includes('tutar') || txt.includes('borç'))) ||
-            txt === 'prim aslı' ||
-            txt === 'prim tutarı' ||
-            txt === 'prim'
-          ) {
-            if (headerPrimIdx === -1) headerPrimIdx = idx;
-          }
-        });
-        if (headerPrimIdx !== -1) break;
+      const cells = Array.from(tr.children).filter(
+        (c) => c.tagName === 'TH' || c.tagName === 'TD'
+      );
+      if (cells.length < 3) continue;
+      let tmpPeriodIdx = -1;
+      let tmpPrimIdx = -1;
+      cells.forEach((cell, idx) => {
+        const txt = (cell.textContent || '').toLowerCase().trim();
+        if (txt === 'dönem' || txt === 'donem' || txt.startsWith('dönem')) {
+          if (tmpPeriodIdx === -1) tmpPeriodIdx = idx;
+        }
+        if (
+          (txt.includes('prim') &&
+            !txt.includes('oran') &&
+            (txt.includes('asıl') || txt.includes('asil') || txt.includes('tutar') || txt.includes('borç'))) ||
+          txt === 'prim aslı' ||
+          txt === 'prim tutarı' ||
+          txt === 'prim'
+        ) {
+          if (tmpPrimIdx === -1) tmpPrimIdx = idx;
+        }
+      });
+      if (tmpPeriodIdx !== -1 && tmpPrimIdx > tmpPeriodIdx) {
+        headerPeriodIdx = tmpPeriodIdx;
+        headerPrimIdx = tmpPrimIdx;
+        break;
       }
     }
 
@@ -239,13 +422,23 @@ export const detectPeriodsFromHtml = (
       normKey: string;
       unpaddedKey: string;
       explicitIcra: boolean;
+      explicitIsveren: boolean;
       hasBareLink: boolean;
       hasAnyLink: boolean;
+      signature: string;
     }
     const parsedHtmlRows: ParsedHtmlRow[] = [];
 
     trElements.forEach((tr) => {
-      if (tr.querySelector('table')) return;
+      // Sadece içinde dönem barındıran iç <tr>'leri kapsayan dış çerçeve satırlarını atla
+      const nestedTrs = Array.from(tr.querySelectorAll('tr'));
+      if (
+        nestedTrs.some((inner) =>
+          /\b(?:19|20)\d{2}[\/\-.](?:0?[1-9]|1[0-2])\b/.test(inner.textContent || '')
+        )
+      ) {
+        return;
+      }
 
       const directCells = Array.from(tr.children).filter(
         (c) => c.tagName === 'TD' || c.tagName === 'TH'
@@ -282,9 +475,16 @@ export const detectPeriodsFromHtml = (
       if (!matchedPeriod || periodColIdx === -1) return;
 
       let primCell: Element | null = null;
-      if (headerPrimIdx > -1 && headerPrimIdx < directCells.length && headerPrimIdx > periodColIdx) {
-        primCell = directCells[headerPrimIdx];
-      } else {
+      if (headerPeriodIdx !== -1 && headerPrimIdx > headerPeriodIdx) {
+        const targetIdx = periodColIdx + (headerPrimIdx - headerPeriodIdx);
+        if (targetIdx > periodColIdx && targetIdx < directCells.length) {
+          const candTxt = (directCells[targetIdx].textContent || '').trim();
+          if (/\d+[\.,]\d{2}/.test(candTxt)) {
+            primCell = directCells[targetIdx];
+          }
+        }
+      }
+      if (!primCell) {
         for (let j = periodColIdx + 1; j < directCells.length; j++) {
           const txt = (directCells[j].textContent || '').trim();
           if (/\d+[\.,]\d{2}/.test(txt) || /(?:TL|₺)/i.test(txt)) {
@@ -298,27 +498,36 @@ export const detectPeriodsFromHtml = (
       const primCellTxt = (primCell.textContent || '').trim();
       if (!/\d+[\.,]\d{2}/.test(primCellTxt)) return;
 
+      const parseCellVal = (txt: string) =>
+        parseFloat(txt.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.')) || 0;
+
       const rowHasPositiveAmount = directCells.slice(periodColIdx + 1).some((c) => {
-        const t = (c.textContent || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
-        const num = parseFloat(t);
-        return !isNaN(num) && num > 0;
+        return parseCellVal(c.textContent || '') > 0;
       });
       if (!rowHasPositiveAmount) return;
 
-      // Prim hücresini ve satırdaki diğer borç aslı (TL'li / pozitif) hücrelerini kontrol et
-      const primInspect = inspectPrimAsilCell(primCell);
+      // Prim hücresini ve satırdaki diğer pozitif borç aslı (TL'li veya Asıl sütunlu) hücrelerini kontrol et
+      const primInspect = inspectPrimAsilCell(primCell, classCssMap);
       let explicitIcra = primInspect.explicitIcra;
-      if (!explicitIcra) {
-        for (let j = periodColIdx + 1; j < directCells.length; j++) {
-          const cell = directCells[j];
-          if (cell === primCell) continue;
-          const txt = (cell.textContent || '').trim();
-          if (!/(?:TL|₺)/i.test(txt)) continue;
-          const val = parseFloat(txt.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'));
-          if (!isNaN(val) && val > 0 && inspectPrimAsilCell(cell).explicitIcra) {
-            explicitIcra = true;
-            break;
-          }
+      let chosenSignature =
+        parseCellVal(primCellTxt) > 0 ? primInspect.signature : '';
+
+      for (let j = periodColIdx + 1; j < directCells.length; j++) {
+        const cell = directCells[j];
+        if (cell === primCell) continue;
+        const txt = (cell.textContent || '').trim();
+        const val = parseCellVal(txt);
+        if (val <= 0) continue;
+        // Asıl sütunları genelde TL/₺ içerir veya periyottan +1, +3, +5... tekil ofsettedir
+        const isAsilCol = /(?:TL|₺)/i.test(txt) || (j - periodColIdx) % 2 === 1;
+        if (!isAsilCol) continue;
+
+        const subInspect = inspectPrimAsilCell(cell, classCssMap);
+        if (!chosenSignature) chosenSignature = subInspect.signature;
+        if (subInspect.explicitIcra) {
+          explicitIcra = true;
+          chosenSignature = subInspect.signature;
+          break;
         }
       }
 
@@ -328,13 +537,17 @@ export const detectPeriodsFromHtml = (
         normKey,
         unpaddedKey,
         explicitIcra,
+        explicitIsveren: !explicitIcra && primInspect.explicitIsveren,
         hasBareLink: primInspect.hasBareLink,
         hasAnyLink: primInspect.hasAnyLink,
+        signature: chosenSignature || primInspect.signature,
       });
     });
 
     if (parsedHtmlRows.length > 0) {
+      hasHtmlStructure = true;
       const anyExplicit = parsedHtmlRows.some((r) => r.explicitIcra);
+      const allExplicitIsveren = parsedHtmlRows.every((r) => r.explicitIsveren && !r.explicitIcra);
       const anyBareLink = parsedHtmlRows.some((r) => r.hasBareLink);
       const allHaveLink = parsedHtmlRows.every((r) => r.hasAnyLink);
 
@@ -350,9 +563,101 @@ export const detectPeriodsFromHtml = (
             isverenSet.add(r.unpaddedKey);
           }
         });
-      } else if (anyBareLink && !allHaveLink) {
-        parsedHtmlRows.forEach((r) => {
-          if (r.hasBareLink) {
+      } else {
+        // Kendi kendini eğiten göreceli stil imzası kümelemesi:
+        // Özel CSS sınıfı/rengi kullanılmışsa eski dönemlerin stil imzası ile yeni dönemlerin stil imzası arasındaki ayrımı yakalar.
+        const rowsAsc = [...parsedHtmlRows].sort((a, b) => a.normKey.localeCompare(b.normKey));
+        const uniqueSigs = new Set(rowsAsc.map((r) => r.signature));
+        const sigOld = rowsAsc[0]?.signature;
+        const sigNew = rowsAsc[rowsAsc.length - 1]?.signature;
+
+        let splitClusterFound = false;
+        if (rowsAsc.length >= 2 && uniqueSigs.size >= 2 && sigOld && sigNew && sigOld !== sigNew) {
+          const firstNewIdx = rowsAsc.findIndex((r) => r.signature === sigNew);
+          if (firstNewIdx > 0) {
+            const headAllOld = rowsAsc.slice(0, firstNewIdx).every((r) => r.signature !== sigNew);
+            const tailAllNew = rowsAsc.slice(firstNewIdx).every((r) => r.signature === sigNew);
+            if (headAllOld && tailAllNew) {
+              splitClusterFound = true;
+              rowsAsc.forEach((r, idx) => {
+                if (idx < firstNewIdx) {
+                  icraSet.add(r.normKey);
+                  icraSet.add(r.unpaddedKey);
+                } else {
+                  isverenSet.add(r.normKey);
+                  isverenSet.add(r.unpaddedKey);
+                }
+              });
+            }
+          }
+        }
+
+        if (!splitClusterFound) {
+          if (allExplicitIsveren) {
+            parsedHtmlRows.forEach((r) => {
+              isverenSet.add(r.normKey);
+              isverenSet.add(r.unpaddedKey);
+            });
+          } else if (anyBareLink && !allHaveLink) {
+            parsedHtmlRows.forEach((r) => {
+              if (r.hasBareLink) {
+                icraSet.add(r.normKey);
+                icraSet.add(r.unpaddedKey);
+              } else {
+                isverenSet.add(r.normKey);
+                isverenSet.add(r.unpaddedKey);
+              }
+            });
+          }
+        }
+      }
+    }
+
+    // 2. YÖNTEM: Eğer hiçbir tr eşleşmesi bulunamadıysa (serbest HTML veya parça satırlar)
+    if (icraSet.size === 0 && isverenSet.size === 0 && parsedHtmlRows.length === 0) {
+      const rawHtml = doc.body ? doc.body.innerHTML : normalizedHtml;
+      const periodRegex = /\b(19\d{2}|20\d{2})[\/\-.](0?[1-9]|1[0-2])\b/g;
+      let match: RegExpExecArray | null;
+      const fallbackRows: { normKey: string; unpaddedKey: string; matchedIcra: boolean }[] = [];
+
+      while ((match = periodRegex.exec(rawHtml)) !== null) {
+        const normKey = `${match[1]}/${match[2].padStart(2, '0')}`;
+        const unpaddedKey = `${match[1]}/${match[2]}`;
+        if (fallbackRows.some((r) => r.normKey === normKey)) continue;
+
+        const afterPeriodIndex = match.index + match[0].length;
+        const closeTrRel = rawHtml.slice(afterPeriodIndex).search(/<\/tr>/i);
+        const nextPeriodRel = rawHtml
+          .slice(afterPeriodIndex)
+          .search(/\b(19\d{2}|20\d{2})[\/\-.](0?[1-9]|1[0-2])\b/);
+        let cutLen = 4000;
+        if (closeTrRel > 0) cutLen = Math.min(cutLen, closeTrRel);
+        if (nextPeriodRel > 0) cutLen = Math.min(cutLen, nextPeriodRel);
+        const rowSnippet = rawHtml.substring(afterPeriodIndex, afterPeriodIndex + cutLen);
+
+        const hasUnderlineOrRedInAmount =
+          /<u\b[^>]*>[^<]*\d+[\.,]\d{2}[^<]*<\/u>/i.test(rowSnippet) ||
+          /<ins\b[^>]*>[^<]*\d+[\.,]\d{2}[^<]*<\/ins>/i.test(rowSnippet) ||
+          /style="[^"]*text-decoration(?:-line)?\s*:[^";]*\bunderline\b[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(
+            rowSnippet
+          ) ||
+          /style="[^"]*color\s*:\s*(?:red|crimson|darkred|firebrick|maroon|#(?:[c-f][0-9a-f][0-8][0-9a-f][0-8][0-9a-f]|[c-f]00)|rgb\(\s*(?:1[2-9]\d|2\d\d)[\s,]+(?:[0-8]?\d)[\s,]+(?:[0-8]?\d))[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(
+            rowSnippet
+          ) ||
+          /<font[^>]*color=["']?(?:red|crimson|#(?:[c-f]00|[c-f][0-9a-f]0{4}))[^>]*>[^<]*\d+[\.,]\d{2}/i.test(
+            rowSnippet
+          ) ||
+          /class="[^"]*(?:\bunderline\b|\balticizili\b|\bcizili\b|\bicra\b)[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(
+            rowSnippet
+          );
+
+        fallbackRows.push({ normKey, unpaddedKey, matchedIcra: hasUnderlineOrRedInAmount });
+      }
+
+      if (fallbackRows.some((r) => r.matchedIcra)) {
+        hasHtmlStructure = true;
+        fallbackRows.forEach((r) => {
+          if (r.matchedIcra) {
             icraSet.add(r.normKey);
             icraSet.add(r.unpaddedKey);
           } else {
@@ -360,44 +665,6 @@ export const detectPeriodsFromHtml = (
             isverenSet.add(r.unpaddedKey);
           }
         });
-      }
-      // Aksi halde (hiçbir satırda kırmızı/altı çizili yoksa ve tüm satırlar düz link veya düz metinse),
-      // icraSet / isverenSet boş bırakılır ve alt kademede "İCRADA TOPLAM ... BORÇ ASLI" kontrolü devreye girer.
-    }
-
-    // 2. YÖNTEM: Eğer hiçbir tr eşleşmesi bulunamadıysa (serbest metin veya metin blokları)
-    if (icraSet.size === 0 && isverenSet.size === 0 && parsedHtmlRows.length === 0) {
-      const rawHtml = doc.body ? doc.body.innerHTML : html;
-      const periodRegex = /\b(19\d{2}|20\d{2})[\/\-.](0?[1-9]|1[0-2])\b/g;
-      let match: RegExpExecArray | null;
-
-      while ((match = periodRegex.exec(rawHtml)) !== null) {
-        const normKey = `${match[1]}/${match[2].padStart(2, '0')}`;
-        const unpaddedKey = `${match[1]}/${match[2]}`;
-
-        if (!icraSet.has(normKey) && !isverenSet.has(normKey)) {
-          const afterPeriodIndex = match.index + match[0].length;
-          const snippet = rawHtml.substring(afterPeriodIndex, afterPeriodIndex + 500);
-
-          const nextPeriodMatch = snippet.search(/\b(19\d{2}|20\d{2})[\/\-.](0?[1-9]|1[0-2])\b/);
-          const rowSnippet = nextPeriodMatch > 0 ? snippet.substring(0, nextPeriodMatch) : snippet;
-
-          const hasUnderlineOrRedInAmount =
-            /<u\b[^>]*>[^<]*\d+[\.,]\d{2}[^<]*<\/u>/i.test(rowSnippet) ||
-            /<ins\b[^>]*>[^<]*\d+[\.,]\d{2}[^<]*<\/ins>/i.test(rowSnippet) ||
-            /style="[^"]*text-decoration(?:-line)?:\s*underline[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet) ||
-            /style="[^"]*color:\s*(?:red|crimson|#f00|#ff0000|rgb\(\s*(?:1[5-9]\d|2\d\d))[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet) ||
-            /<font[^>]*color=["']?(?:red|#f00|#ff0000)[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet) ||
-            /class="[^"]*(?:underline|alticizili|cizili)[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet);
-
-          if (hasUnderlineOrRedInAmount) {
-            icraSet.add(normKey);
-            icraSet.add(unpaddedKey);
-          } else {
-            isverenSet.add(normKey);
-            isverenSet.add(unpaddedKey);
-          }
-        }
       }
     }
   } catch (err) {
@@ -408,7 +675,7 @@ export const detectPeriodsFromHtml = (
   const isverenCount = Math.floor(isverenSet.size / 2) || isverenSet.size;
   const summary = `Hassas HTML Taraması: ${icraCount} dönem kırmızı/altı çizili (İCRADA), ${isverenCount} dönem altı çizili olmayan (İŞVERENDE) bulundu.`;
 
-  return { icraSet, isverenSet, summary };
+  return { icraSet, isverenSet, summary, hasHtmlStructure };
 };
 
 interface DonemBorcDokumuProps {
@@ -425,6 +692,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
   // Hassas algılanan durumlar
   const detectedIcraSetRef = useRef<Set<string>>(new Set(INITIAL_SAMPLE_ICRA));
   const detectedIsverenSetRef = useRef<Set<string>>(new Set(INITIAL_SAMPLE_ISVEREN));
+  const hasHtmlDetectionRef = useRef<boolean>(true);
 
   // Ayrıştırma Fonksiyonu: Otomatik ve en hassas inceleme
   const executeParsing = (
@@ -755,6 +1023,10 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
       let totalIsveren = 0;
       let totalCari = 0;
       const isverenList: string[] = [];
+      const hasAnyClassifiedFromSource =
+        (detectedIcra && detectedIcra.size > 0) ||
+        (detectedNotIcra && detectedNotIcra.size > 0) ||
+        /İCRADA\s+TOPLAM\s+[\d.,]+\s*(?:TL|₺)?\s*BORÇ\s+ASLI/i.test(sanitizedText);
 
       list.forEach((wp) => {
         wp.aylar.forEach((m) => {
@@ -771,11 +1043,15 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
 
       if (totalIcra > 0 && totalIsveren > 0) {
         setAnalysisNote(
-          `✅ Hassas İnceleme Tamamlandı: Toplam ${totalIcra + totalIsveren + totalCari} dönemden ${totalIcra} tanesi altı çizili (İCRADA), ${totalIsveren} tanesi altı çizili olmayan (İŞVERENDE: ${isverenList.join(', ')}), ${totalCari} tanesi CARİ DÖNEM olarak ayrıştırıldı.`
+          `✅ Hassas İnceleme Tamamlandı: Toplam ${totalIcra + totalIsveren + totalCari} dönemden ${totalIcra} tanesi kırmızı/altı çizili (İCRADA), ${totalIsveren} tanesi altı çizili olmayan (İŞVERENDE: ${isverenList.join(', ')}), ${totalCari} tanesi CARİ DÖNEM olarak ayrıştırıldı.`
+        );
+      } else if (!hasAnyClassifiedFromSource && !hasHtmlDetectionRef.current && list.length > 0) {
+        setAnalysisNote(
+          `⚠️ Yapıştırılan metinde renk/alt çizgi (HTML) bilgisi bulunamadı (düz metin olarak geldi). Doğrudan SGK ekranından Ctrl+C ile kopyalayıp yapıştırın veya tablodaki rozete tıklayarak İCRADA/İŞVERENDE durumunu değiştirin.`
         );
       } else if (totalIcra > 0 && totalIsveren === 0) {
         setAnalysisNote(
-          `🏛️ Hassas İnceleme: Tüm ${totalIcra} dönem altı çizili (İCRADA) olarak tespit edildi.`
+          `🏛️ Hassas İnceleme: Tüm ${totalIcra} dönem kırmızı/altı çizili (İCRADA) olarak tespit edildi.`
         );
       } else if (totalIsveren > 0 && totalIcra === 0) {
         setAnalysisNote(
@@ -845,13 +1121,26 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
     setRawText(targetText);
 
     // En hassas HTML incelemesi yap:
-    // Kırmızı ve altı çizili olanlar -> icraSet
-    // Altı çizili ve kırmızı olmayanlar -> isverenSet
-    const { icraSet, isverenSet } = detectPeriodsFromHtml(html);
+    // Kırmızı/altı çizili veya stil imzasıyla ayrışan eski dönemler -> icraSet
+    // Mavi/altı çizili olmayan yeni dönemler -> isverenSet
+    const { icraSet, isverenSet, hasHtmlStructure } = detectPeriodsFromHtml(html);
+    hasHtmlDetectionRef.current = hasHtmlStructure || icraSet.size > 0 || isverenSet.size > 0;
     detectedIcraSetRef.current = icraSet;
     detectedIsverenSetRef.current = isverenSet;
 
     executeParsing(targetText, icraSet, isverenSet, true);
+  };
+
+  const handleToggleMonthStatus = (wpIdx: number, donem: string) => {
+    setIsyerleri((prev) =>
+      prev.map((wp, idx) => {
+        if (idx !== wpIdx) return wp;
+        const aylar = wp.aylar.map((m) =>
+          m.donem === donem && !m.isCariDonem ? { ...m, isIcra: !m.isIcra } : m
+        );
+        return { ...wp, aylar };
+      })
+    );
   };
 
   useEffect(() => {
@@ -1352,13 +1641,23 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
                                   CARİ DÖNEM
                                 </span>
                               ) : m.isIcra ? (
-                                <span className="text-[10px] bg-red-100 dark:bg-red-950/70 text-red-700 dark:text-red-300 px-2.5 py-0.5 rounded-full font-black border border-red-300 dark:border-red-800 underline tracking-wider shadow-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleMonthStatus(wIdx, m.donem)}
+                                  title="Durumu İŞVERENDE olarak değiştirmek için tıklayın"
+                                  className="text-[10px] bg-red-100 dark:bg-red-950/70 text-red-700 dark:text-red-300 px-2.5 py-0.5 rounded-full font-black border border-red-300 dark:border-red-800 underline tracking-wider shadow-xs cursor-pointer hover:opacity-80"
+                                >
                                   <u>İCRADA</u>
-                                </span>
+                                </button>
                               ) : (
-                                <span className="text-[10px] bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 px-2.5 py-0.5 rounded-full font-black border-2 border-amber-400 dark:border-amber-600 shadow-xs">
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleMonthStatus(wIdx, m.donem)}
+                                  title="Durumu İCRADA olarak değiştirmek için tıklayın"
+                                  className="text-[10px] bg-amber-100 dark:bg-amber-950/70 text-amber-900 dark:text-amber-200 px-2.5 py-0.5 rounded-full font-black border-2 border-amber-400 dark:border-amber-600 shadow-xs cursor-pointer hover:opacity-80"
+                                >
                                   İŞVERENDE
-                                </span>
+                                </button>
                               )}
                             </div>
                           </td>

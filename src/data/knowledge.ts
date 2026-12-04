@@ -87,8 +87,17 @@ BİRİNCİ BÖLÜM — MADDE 2: BAŞVURU SÜRESİ VE ŞEKLİ
 3. POSTA İLE BAŞVURU TARİHİ:
 • Taahhütlü, iadeli taahhütlü, APS veya PTT Kargo ➔ Formun postaya verildiği tarih.
 • Adi posta veya diğer yollar ➔ Kurum evrak kayıtlarına intikal ettiği tarih.
+
+4. 💡 ÖRNEKLERLE BELGE AYRIMI — BEYAN (Ek-1/b) Mİ, RAPOR (Ek-1/a) MI?
+• "Beyan" kavramı, borçlunun kendi mali durumunu beyan ettiği Ek-1/b (Mali Durum Bildirim Formu) demektir; SMMM/YMM tasdikli Ek-1/a (Çok Zor Durum Raporu) karşılığıdır.
+• Nasıl Anlaşılır? (3 Adım):
+  1) Vade 48 ay ve altıysa (1–48 ay): Ne beyan (Ek-1/b) ne rapor (Ek-1/a) istenir; sadece Ek-1 dilekçesi + ilk taksit makbuzu yeterlidir (Örn: 1.000.000 TL borçta 48 taksit için rapor/beyan istenmez).
+  2) Vade 48 ay üzerindeyse (49–72 ay) — 4/1-b (Bağ-Kur): Tutara bakılmaksızın her zaman beyan (Ek-1/b) alınır.
+  3) Vade 48 ay üzerindeyse (49–72 ay) — 4/1-a (İşveren): Gecikme cezası ve zammı dâhil toplam borca "borç türü bazında" ayrı ayrı bakılır:
+     - Örnek A (1.000.000 TL Prim+GZ): Borç türü 900.000 TL'yi aştığı için beyan (Ek-1/b) kabul edilmez, SMMM/YMM Raporu (Ek-1/a) şarttır.
+     - Örnek B (800.000 TL Prim+GZ + 300.000 TL İPC+GZ = 1.100.000 TL): Her iki borç türü ayrı ayrı 900.000 TL'yi aşmadığı için beyan (Ek-1/b) yeterlidir.
     `.trim(),
-    tags: ['01.02.2027', 'ek-1', 'ek-1/a', 'ek-1/b', '48 ay', 'arka sayfa', 'posta', '4/1-b'],
+    tags: ['01.02.2027', 'ek-1', 'ek-1/a', 'ek-1/b', 'beyan', 'rapor', '900.000', '48 ay', 'arka sayfa', 'posta', '4/1-b'],
   },
   {
     id: '2026-24-sure-likidite-kademeli',
@@ -193,6 +202,35 @@ BİRİNCİ BÖLÜM — MADDE 7: DİĞER HUSUSLAR
 • ⚠️ Bu faiz indirimi uygulaması için borçluların ayrıca başvuruda bulunmaları şartı ARANMAYACAKTIR!
     `.trim(),
     tags: ['ikinci bölüm', 'devam eden tecil', '+12 taksit', 'süre uzatımı', 'otomatik %18', '03.12.2026 öncesi'],
+  },
+  {
+    id: '2026-24-ikinci-bolum-ornekler',
+    category: '2026-24',
+    title: '💡 Uygulama Örnekleri: +12 Taksit Uzatma Hakkı ve Yetki İstisnası',
+    summary:
+      '03/12/2026 öncesi 36 aya kadar yapılmış tecillerde kalan taksitlere +12 taksit eklenmesi, yüksek borçlarda yetki istisnası ve kapsam dışı kalan durumlar.',
+    content: `
+ÖRNEK 1 — ESKİ 36 TAKSİTLİ PLAN (DEVAM EDEN TECİL):
+• Durum: Firma 01.06.2026 tarihinde 3.600.000 TL borcu için başvurdu. Likidite oranı 0,65 çıktığı (veya hiç rapor sunmadığı) için eski kurala göre en fazla 36 taksit yapılabildi.
+• 03.12.2026 İtibarıyla: İlk 6 taksit ödenmiş, geriye 30 taksit kalmış olsun (kalan anapara ~3.000.000 TL).
+• Sonuç:
+  1) Başvurusuz Otomatik %18: Firma dilekçe vermese bile 03.12.2026'dan sonraki günler için faiz otomatik %18'e düşer (önceki dönemler eski oranından kalır).
+  2) +12 Taksit Hakkı: 01.02.2027'ye kadar uzatma talep edilirse yeniden SMMM raporu / Ek-1/b / likidite hesabı istenmeden kalan 30 taksite +12 taksit eklenir ➔ Kalan borç 42 eşit taksite yayılır (toplam süre 36 ➔ 48 ay).
+
+ÖRNEK 2 — YÜKSEK BORÇ TUTARI + YETKİ SINIRI İSTİSNASI:
+• Durum: İstanbul'daki bir şirketin 25.000.000 TL borcu 01.10.2026'da raporsuz 36 taksite bağlanmış, 2 taksidi ödenmiş, 34 taksidi kalmış olsun.
+• Normalde 25.000.000 TL, SGM Müdürünün 18.000.000 TL sınırını aştığı için İl Müdürü yetkisine girer.
+• Sonuç: 2026/24 İkinci Bölüm gereğince +12 taksit uzatma talebi "borç tutarına ve tecil yetki tutarlarına bakılmaksızın mevcut ünite tarafından" sonuçlandırılır ➔ Dosya İl Müdürlüğüne gitmeden mevcut ünitede doğrudan 34 + 12 = 46 kalan taksite çıkarılır.
+
+ÖRNEK 3 — İLK TAKSİDİ ÖDENMİŞ AMA HENÜZ KARARA BAĞLANMAMIŞ BAŞVURU:
+• Durum: Borçlu 25.11.2026'da 36 ay için başvurup ilk taksidini bankaya yatırdı (tecil başladı), ancak 03.12.2026'da dosyası henüz yetkili makamca karara bağlanmamıştı.
+• Sonuç: İlk taksit 03.12.2026 öncesi ödendiği için İkinci Bölüm kapsamındadır; 03.12.2026 sonrası faizi otomatik %18 olur ve 01.02.2027'ye kadar talep verirse kalan 35 taksidine +12 ay eklenir.
+
+⚠️ DİKKAT EDİLECEK 2 İSTİSNA (KİMLER +12 ALAMAZ?):
+1) Zaten ≤0,50 Likidite ile 49–72 Ay Alanlar: Önceden raporuyla 60 veya 72 ay tecil almış olanlar 72 + 12 = 84 yapamaz (sadece faizleri 03.12.2026 itibarıyla otomatik %18'e düşer). +12 hakkı yalnızca likiditesi >0,50 olanlar ile raporsuz 36 aya kadar tecil edilenler içindir.
+2) İhlal / Bozulmuş Teciller: İlk taksidini hiç ödememiş veya taksit ihlali nedeniyle tecili bozulmuş olanlar süre uzatımı değil, şartları uygunsa 01.02.2027'ye kadar yeni tecil başvurusu (48/72 ay) yapabilir.
+    `.trim(),
+    tags: ['örnek', '+12 taksit', 'devam eden tecil', 'yetki istisnası', '36 -> 48 ay', '03.12.2026 öncesi'],
   },
 
   // =========================================================================
