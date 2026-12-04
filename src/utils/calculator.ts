@@ -124,7 +124,7 @@ export function calculate6183(
   taksitSayisi: number,
   pesinat: number,
   baslangicTarihi: string,
-  faizOraniYillik: number = 39,
+  faizOraniYillik: number = 18,
   planTipi: 'kanuni' | 'esit' = 'kanuni',
   _unused?: boolean
 ): HesaplamaSonucu {
@@ -289,27 +289,89 @@ function vadeliTaksitSayisiOrN(n: number, pesinat: number): number {
 
 
 
-export function getYetkiBilgisi(borc: number): { makam: string; aciklama: string } {
-  // SGK 2024/12 ve 2026/15 Genelgeleri yetki limitleri
+export type IlYetkiGrubu = 'istAnkIzm' | 'buyuksehir' | 'diger';
+
+const IST_ANK_IZM = new Set(['İSTANBUL', 'ANKARA', 'İZMİR']);
+const DIGER_BUYUKSEHIRLER = new Set([
+  'ADANA', 'ANTALYA', 'AYDIN', 'BALIKESİR', 'BURSA', 'DENİZLİ', 'DİYARBAKIR',
+  'ERZURUM', 'ESKİŞEHİR', 'GAZİANTEP', 'HATAY', 'KAHRAMANMARAŞ', 'KAYSERİ',
+  'KOCAELİ', 'KONYA', 'MALATYA', 'MANİSA', 'MARDİN', 'MERSİN', 'İÇEL',
+  'MUĞLA', 'ORDU', 'SAKARYA', 'SAMSUN', 'ŞANLIURFA', 'TEKİRDAĞ', 'TRABZON', 'VAN'
+]);
+
+export function detectIlGrubu(ilAdi?: string): IlYetkiGrubu | null {
+  if (!ilAdi || !ilAdi.trim()) return null;
+  const upper = ilAdi.trim().toLocaleUpperCase('tr-TR');
+  for (const key of IST_ANK_IZM) {
+    if (upper.includes(key)) return 'istAnkIzm';
+  }
+  for (const key of DIGER_BUYUKSEHIRLER) {
+    if (upper.includes(key)) return 'buyuksehir';
+  }
+  return 'diger';
+}
+
+export function getYetkiBilgisi(
+  borc: number,
+  genelgeModu: '2026-24' | 'standart' = '2026-24',
+  ilGrubu: IlYetkiGrubu = 'buyuksehir'
+): { makam: string; aciklama: string; sgmLimiti: number; merkezeGonderilmez: boolean } {
+  if (genelgeModu === '2026-24') {
+    // Genelge 2026/24 Madde 6: 03/12/2026 - 01/02/2027 (Merkez Teşkilatına gönderilmez)
+    const sgmLimiti =
+      ilGrubu === 'istAnkIzm' ? 18000000 : ilGrubu === 'buyuksehir' ? 15000000 : 13000000;
+    const ilGrubuEtiket =
+      ilGrubu === 'istAnkIzm'
+        ? 'İstanbul, Ankara ve İzmir'
+        : ilGrubu === 'buyuksehir'
+        ? 'Diğer Büyükşehirler'
+        : 'Büyükşehir Olmayan İller';
+
+    if (borc <= sgmLimiti) {
+      return {
+        makam: 'Sosyal Güvenlik Merkezi (SGM) Müdürü',
+        aciklama: `2026/24 Genelgesi gereğince ${ilGrubuEtiket} grubunda ${formatTL(sgmLimiti)} TL'ye kadar (dâhil) borçlarda SGM Müdürü / SGM Tecil Komisyonu yetkilidir. Merkez Teşkilatına gönderilmez.`,
+        sgmLimiti,
+        merkezeGonderilmez: true,
+      };
+    }
+
+    return {
+      makam: 'Sosyal Güvenlik İl Müdürü (İl Tecil Komisyonu)',
+      aciklama: `2026/24 Genelgesi gereğince ${ilGrubuEtiket} SGM sınırı olan ${formatTL(sgmLimiti)} TL aşıldığından İl Müdürü yetkilidir. Tutara bakılmaksızın Merkez Teşkilatına gönderilmez (01.01.2027'de güncellenecek yetki tutarları esas alınır).`,
+      sgmLimiti,
+      merkezeGonderilmez: true,
+    };
+  }
+
+  // Standart 2024/12 ve 2026/15 Genelgeleri yetki limitleri
   if (borc <= 3500000) {
     return {
       makam: 'Sosyal Güvenlik Merkezi Müdürü',
       aciklama: '3.500.000 TL ve altındaki borçlarda SGM Müdürü yetkilidir.',
+      sgmLimiti: 3500000,
+      merkezeGonderilmez: false,
     };
   } else if (borc <= 10000000) {
     return {
       makam: 'Sosyal Güvenlik İl Müdürü',
       aciklama: '3.500.000 TL - 10.000.000 TL arasındaki borçlarda İl Müdürü yetkilidir.',
+      sgmLimiti: 3500000,
+      merkezeGonderilmez: false,
     };
   } else if (borc <= 35000000) {
     return {
       makam: 'Sigorta Primleri Genel Müdürü',
       aciklama: '10.000.000 TL - 35.000.000 TL arasındaki borçlarda Genel Müdür yetkilidir.',
+      sgmLimiti: 3500000,
+      merkezeGonderilmez: false,
     };
   } else {
     return {
       makam: 'SGK Yönetim Kurulu / Başkanlık',
       aciklama: '35.000.000 TL üzerindeki borçlarda Başkanlık ve Yönetim Kurulu yetkilidir.',
+      sgmLimiti: 3500000,
+      merkezeGonderilmez: false,
     };
   }
 }

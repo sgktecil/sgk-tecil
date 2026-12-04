@@ -1351,6 +1351,38 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
                   </table>
                 </div>
 
+                {/* 2026/24 Genelgesi Dönem Kapsam Kontrolü */}
+                {(() => {
+                  const nonScopeMonths = wp.aylar.filter((m) => m.donem > '2026/11');
+                  const scopeMonthsCount = wp.aylar.length - nonScopeMonths.length;
+                  return (
+                    <div
+                      className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
+                        nonScopeMonths.length > 0
+                          ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-100'
+                          : 'bg-teal-50/60 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800 text-teal-950 dark:text-teal-100'
+                      }`}
+                    >
+                      <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 ${nonScopeMonths.length > 0 ? 'text-amber-600' : 'text-teal-600'}`} />
+                      <div className="space-y-1">
+                        <div className="font-bold">
+                          2026/24 Genelgesi (%18 Faiz) Dönem Kapsam Kontrolü:
+                        </div>
+                        {nonScopeMonths.length > 0 ? (
+                          <p className="text-[11px] leading-relaxed">
+                            <strong>{scopeMonthsCount} dönem</strong> 2026/11 (Kasım dâhil) ve öncesi olduğundan %18 tecil faizi kapsamındadır.{' '}
+                            <strong>{nonScopeMonths.map((m) => m.donem).join(', ')}</strong> dönem(ler)i ödeme vadesi 31.01.2027 sonrasına denk geldiği için (2026/12 ve sonrası) bu plana dâhil edilmez; yürürlükteki oranla ayrı tecil talep edilir.
+                          </p>
+                        ) : (
+                          <p className="text-[11px] leading-relaxed">
+                            Listelenen tüm dönemler (<strong>2026/11 ve öncesi</strong>) 2026/24 Genelgesi (%18 tecil faizi) tarih kapsamındadır. İcraya intikal etmiş tüm borçlar ile 01.02.2027'ye kadar kesinleşmiş İPC'ler en geç <strong>01.02.2027</strong> tarihine kadar peşinatı ödenerek %18 ile tecil edilebilir.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* Önemli Bilgilendirme Kutusu (İcraya Gelmeyenler & Cari Dönem) */}
                 {(hasIsveren || hasCariDonem) && (
                   <div className="p-4 rounded-xl border space-y-3 bg-slate-50 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 text-xs">

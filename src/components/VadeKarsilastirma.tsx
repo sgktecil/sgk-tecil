@@ -6,6 +6,7 @@ interface VadeKarsilastirmaProps {
   anaBorc: number;
   pesinatTarihi: string;
   faizOrani: number;
+  genelgeModu?: '2026-24' | 'standart';
   onSelectVade: (vade: number) => void;
 }
 
@@ -13,6 +14,7 @@ export const VadeKarsilastirma: React.FC<VadeKarsilastirmaProps> = ({
   anaBorc,
   pesinatTarihi,
   faizOrani,
+  genelgeModu = '2026-24',
   onSelectVade,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -55,7 +57,8 @@ export const VadeKarsilastirma: React.FC<VadeKarsilastirmaProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {vades.map((v) => {
               const res = calculate6183(anaBorc, v, 0, pesinatTarihi, faizOrani);
-              const isLong = v > 36;
+              const isLong = genelgeModu === '2026-24' ? v > 48 : v > 36;
+              const is48AzamiRaporsuz = genelgeModu === '2026-24' && v === 48;
 
               return (
                 <div
@@ -71,11 +74,15 @@ export const VadeKarsilastirma: React.FC<VadeKarsilastirmaProps> = ({
                     <span className="font-extrabold text-sm text-slate-900 dark:text-slate-100">
                       {v} Ay Vade
                     </span>
-                    {isLong && (
+                    {isLong ? (
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-700 dark:text-amber-400 font-bold">
                         Likidite ≤ 0.50
                       </span>
-                    )}
+                    ) : is48AzamiRaporsuz ? (
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-700 dark:text-teal-300 font-bold">
+                        Raporsuz Azami
+                      </span>
+                    ) : null}
                   </div>
 
                   <div className="space-y-1 text-xs">

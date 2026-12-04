@@ -65,7 +65,7 @@ const TOOL_CONFIG: Record<
   },
   bilgiTab: {
     title: 'Bilgi Portalı & Mevzuat Notları',
-    subtitle: '2024/12 & 2026/15 Genelgeler, 6183 & 5510 kanun maddeleri',
+    subtitle: '2026/24 (%18), 2024/12 & 2026/15 Genelgeleri, 6183 & 5510 kanunları',
     icon: BookOpen,
     badgeColor: 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-300',
     iconColor: 'text-amber-600 dark:text-amber-400',
@@ -453,7 +453,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
   // -------------------------------------------------------------
   // 4. BİLGİ PORTALI STATE (Yalnızca Mevzuat, Genelge ve Notlar!)
   // -------------------------------------------------------------
-  const [bilgiSubTab, setBilgiSubTab] = useState<'genelge' | '6183' | '5510' | 'notlar'>('genelge');
+  const [bilgiSubTab, setBilgiSubTab] = useState<'2026-24' | 'genelge' | '6183' | '5510' | 'notlar'>('2026-24');
   const [bilgiSearch, setBilgiSearch] = useState('');
   const [kisiselNot, setKisiselNot] = useState(() => safeStorage.getItem('sgk_kisisel_not', ''));
   const [notKaydedildi, setNotKaydedildi] = useState(false);
@@ -465,13 +465,18 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
     setTimeout(() => setNotKaydedildi(false), 2000);
   };
 
-  const filteredKnowledge = KNOWLEDGE_BASE.filter(
-    (k) =>
-      (bilgiSubTab === 'genelge' ? k.category === 'genelge' : k.category === bilgiSubTab) &&
-      (k.title.toLowerCase().includes(bilgiSearch.toLowerCase()) ||
-        k.summary.toLowerCase().includes(bilgiSearch.toLowerCase()) ||
-        k.content.toLowerCase().includes(bilgiSearch.toLowerCase()))
-  );
+  const trimmedBilgiSearch = bilgiSearch.trim().toLocaleLowerCase('tr-TR');
+  const filteredKnowledge = KNOWLEDGE_BASE.filter((k) => {
+    if (trimmedBilgiSearch) {
+      return (
+        k.title.toLocaleLowerCase('tr-TR').includes(trimmedBilgiSearch) ||
+        k.summary.toLocaleLowerCase('tr-TR').includes(trimmedBilgiSearch) ||
+        k.content.toLocaleLowerCase('tr-TR').includes(trimmedBilgiSearch) ||
+        k.tags.some((t) => t.toLocaleLowerCase('tr-TR').includes(trimmedBilgiSearch))
+      );
+    }
+    return k.category === bilgiSubTab;
+  });
 
   if (!isOpen) return null;
 
@@ -1742,8 +1747,17 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
               <div className="flex items-center gap-1.5 flex-wrap border-b pb-2">
                 <button
                   type="button"
+                  onClick={() => setBilgiSubTab('2026-24')}
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors cursor-pointer ${
+                    bilgiSubTab === '2026-24' ? 'bg-teal-600 text-white shadow-xs' : 'bg-teal-500/10 text-teal-700 dark:text-teal-300'
+                  }`}
+                >
+                  2026/24 Genelgesi (%18)
+                </button>
+                <button
+                  type="button"
                   onClick={() => setBilgiSubTab('genelge')}
-                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors ${
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors cursor-pointer ${
                     bilgiSubTab === 'genelge' ? 'bg-amber-600 text-white' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -1752,7 +1766,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                 <button
                   type="button"
                   onClick={() => setBilgiSubTab('6183')}
-                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors ${
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors cursor-pointer ${
                     bilgiSubTab === '6183' ? 'bg-amber-600 text-white' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -1761,7 +1775,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                 <button
                   type="button"
                   onClick={() => setBilgiSubTab('5510')}
-                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors ${
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors cursor-pointer ${
                     bilgiSubTab === '5510' ? 'bg-amber-600 text-white' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -1770,7 +1784,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                 <button
                   type="button"
                   onClick={() => setBilgiSubTab('notlar')}
-                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors ${
+                  className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors cursor-pointer ${
                     bilgiSubTab === 'notlar' ? 'bg-amber-600 text-white' : 'bg-slate-500/10 text-slate-600 dark:text-slate-300'
                   }`}
                 >
@@ -1786,34 +1800,90 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                       type="text"
                       value={bilgiSearch}
                       onChange={(e) => setBilgiSearch(e.target.value)}
-                      placeholder="Mevzuat maddesi, kademeli tecil kuralı veya anahtar kelime ara..."
+                      placeholder="Genelge 2026/24, %18 faiz, 48 ay, 18M/15M/13M yetki, haciz veya kanun maddesi ara..."
                       className="form-control-custom pl-9"
                     />
                   </div>
 
-                  <div className="space-y-3">
-                    {filteredKnowledge.map((item) => (
-                      <div
-                        key={item.id}
-                        className="p-4 rounded-2xl border space-y-2.5"
-                        style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-primary)' }}
-                      >
-                        <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                          <span>{item.title}</span>
-                        </h3>
-                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{item.summary}</p>
-                        <div className="p-3 rounded-xl bg-slate-500/5 font-mono text-[11px] whitespace-pre-line border border-slate-500/10 text-slate-700 dark:text-slate-300">
-                          {item.content}
+                  {bilgiSubTab === '2026-24' && !trimmedBilgiSearch && (
+                    <div className="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-500/30 text-xs space-y-1.5">
+                      <div className="font-extrabold text-teal-900 dark:text-teal-200 flex items-center justify-between gap-2 flex-wrap">
+                        <span>📢 SGK Genelge 2026/24 — %18 Tecil Faizi Uygulaması (03.12.2026)</span>
+                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-600 text-white font-bold">
+                          Son Başvuru &amp; Peşinat: 01.02.2027
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1 text-[11px]">
+                        <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-teal-500/20">
+                          <span className="text-slate-500 block text-[10px]">Tecil Faizi</span>
+                          <strong className="text-teal-700 dark:text-teal-300">Yıllık %18</strong>
                         </div>
-                        <div className="flex flex-wrap gap-1 pt-1">
-                          {item.tags.map((tag) => (
-                            <span key={tag} className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium">
-                              #{tag}
-                            </span>
-                          ))}
+                        <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-teal-500/20">
+                          <span className="text-slate-500 block text-[10px]">Belgesiz Azami</span>
+                          <strong className="text-slate-800 dark:text-slate-100">48 Eşit Taksit</strong>
+                        </div>
+                        <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-teal-500/20">
+                          <span className="text-slate-500 block text-[10px]">Likidite ≤ 0,50</span>
+                          <strong className="text-slate-800 dark:text-slate-100">Azami 72 Taksit</strong>
+                        </div>
+                        <div className="p-2 rounded-xl bg-white/80 dark:bg-slate-900/70 border border-teal-500/20">
+                          <span className="text-slate-500 block text-[10px]">Önceki Tecil</span>
+                          <strong className="text-slate-800 dark:text-slate-100">+12 Ay / Oto %18</strong>
                         </div>
                       </div>
-                    ))}
+                    </div>
+                  )}
+
+                  {trimmedBilgiSearch && (
+                    <div className="text-[11px] font-semibold text-slate-500 px-1">
+                      Tüm mevzuat sekmelerinde <strong>{filteredKnowledge.length}</strong> sonuç bulundu:
+                    </div>
+                  )}
+
+                  <div className="space-y-3">
+                    {filteredKnowledge.length === 0 ? (
+                      <div className="p-6 rounded-2xl border text-center text-xs text-slate-500" style={{ borderColor: 'var(--border-primary)' }}>
+                        Aramanızla eşleşen mevzuat kaydı bulunamadı.
+                      </div>
+                    ) : (
+                      filteredKnowledge.map((item) => (
+                        <div
+                          key={item.id}
+                          className="p-4 rounded-2xl border space-y-2.5"
+                          style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-primary)' }}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                              <span>{item.title}</span>
+                            </h3>
+                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 border ${
+                              item.category === '2026-24'
+                                ? 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/25'
+                                : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                            }`}>
+                              {item.category === '2026-24'
+                                ? '2026/24'
+                                : item.category === 'genelge'
+                                ? '2024/12 & 2026/15'
+                                : item.category === '6183'
+                                ? '6183 s.K.'
+                                : '5510 s.K.'}
+                            </span>
+                          </div>
+                          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{item.summary}</p>
+                          <div className="p-3 rounded-xl bg-slate-500/5 font-mono text-[11px] whitespace-pre-line border border-slate-500/10 text-slate-700 dark:text-slate-300 leading-relaxed">
+                            {item.content}
+                          </div>
+                          <div className="flex flex-wrap gap-1 pt-1">
+                            {item.tags.map((tag) => (
+                              <span key={tag} className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium">
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </>
               ) : (

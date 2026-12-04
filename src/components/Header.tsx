@@ -239,11 +239,11 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               </button>
 
-              {/* 5. Bilgi Portalı & 2024/12 Genelge (En alttaki araç) */}
+              {/* 5. Bilgi Portalı & 2026/24 Genelge (En alttaki araç) */}
               <button
                 type="button"
                 onClick={() => {
-                  onOpenDrawer('bilgiTab', '📖 Bilgi Portalı & 2024/12 (2026/15) Genelge');
+                  onOpenDrawer('bilgiTab', '📖 Bilgi Portalı & 2026/24 (%18) Genelge');
                   setToolsOpen(false);
                 }}
                 className="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-500/10 transition-colors text-left cursor-pointer"
@@ -253,7 +253,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
                 <div>
                   <div className="font-bold text-slate-900 dark:text-slate-100">Bilgi Portalı</div>
-                  <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">2024/12 &amp; 2026/15 Mevzuat</div>
+                  <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">2026/24 (%18), 2024/12 &amp; 2026/15</div>
                 </div>
               </button>
 
@@ -306,10 +306,10 @@ export const Header: React.FC<HeaderProps> = ({
               />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-slate-50 flex items-center gap-2">
+              <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-slate-50 flex items-center gap-2 flex-wrap">
                 <span>SGK 6183/48 Tecil ve Taksitlendirme</span>
                 <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-600 dark:text-teal-400 font-bold border border-teal-500/20">
-                  2026/15 Genelge
+                  2026/24 Genelge (%18)
                 </span>
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 font-medium">

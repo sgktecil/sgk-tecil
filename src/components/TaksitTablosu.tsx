@@ -41,7 +41,7 @@ export const TaksitTablosu: React.FC<TaksitTablosuProps> = ({
   toplamFaiz,
   toplamOdeme,
   taksitSayisi,
-  faizOrani = 39,
+  faizOrani = 18,
   planTipi = 'kanuni',
   onPlanTipiChange,
   ilkTaksitTutari,

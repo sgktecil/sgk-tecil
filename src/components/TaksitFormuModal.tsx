@@ -50,6 +50,7 @@ interface TaksitFormuModalProps {
   pesinatModeProp?: 'taksiteGore' | 'yuzdeOn' | 'manuel';
   onPesinatModeChange?: (mode: 'taksiteGore' | 'yuzdeOn' | 'manuel') => void;
   faizOrani?: number;
+  genelgeModu?: '2026-24' | 'standart';
 }
 
 export interface BorcluBilgileri {
@@ -162,7 +163,8 @@ export const TaksitFormuModal: React.FC<TaksitFormuModalProps> = ({
   initialBorclu,
   pesinatModeProp,
   onPesinatModeChange,
-  faizOrani = 39,
+  faizOrani = 18,
+  genelgeModu = '2026-24',
 }) => {
   // Form Seçimi: 'ek1' | 'ek1b' (Ek-1/a muhasebeci doldurduğu için kaldırıldı)
   const [activeForm, setActiveForm] = useState<'ek1' | 'ek1b'>('ek1');
@@ -208,7 +210,7 @@ export const TaksitFormuModal: React.FC<TaksitFormuModalProps> = ({
         pesinat: 0,
         kalanBorc: 0,
         taksitSayisi: 0,
-        faizOrani: faizOrani || 39,
+        faizOrani: faizOrani || 18,
         toplamFaiz: 0,
         toplamOdeme: 0,
         aylikSabitTaksit: 0,
@@ -221,7 +223,7 @@ export const TaksitFormuModal: React.FC<TaksitFormuModalProps> = ({
     const cleanedTaksit = customTaksit.replace(/[^\d]/g, '');
     const numTaksit = parseInt(cleanedTaksit, 10) || taksitSayisi || 1;
     const numPesinat = parseTL(customPesinat);
-    const faiz = faizOrani || 39;
+    const faiz = faizOrani || 18;
     return calculate6183(numBorc, numTaksit, numPesinat, pesinatTarihi || getTodayDateISO(), faiz);
   }, [customBorc, customTaksit, customPesinat, faizOrani, taksitSayisi, pesinatTarihi]);
 
@@ -1790,8 +1792,8 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                     </div>
                   </div>
 
-                  {/* Peşinat Uygunluk Durumu */}
-                  <div className="flex items-center">
+                  {/* Peşinat & 2026/24 Genelge Uygunluk Durumu */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     {parseTL(customPesinat) >= (parseTL(customBorc) * 0.10 - 0.05) ? (
                       <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[10.5px] font-bold shadow-xs">
                         <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -1802,6 +1804,25 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                         <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                         <span>Asgari %10'un Altında ({formatTL(parseTL(customBorc) * 0.10)} ₺ olmalı)</span>
                       </div>
+                    )}
+                    {genelgeModu === '2026-24' && (
+                      <>
+                        {(parseInt(customTaksit || '0', 10) || taksitSayisi) <= 48 ? (
+                          <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-300 text-[10.5px] font-bold shadow-xs">
+                            <span>2026/24: ≤48 Ay (Ek-1/a, Ek-1/b Aranmaz)</span>
+                          </div>
+                        ) : (
+                          <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-800 text-indigo-800 dark:text-indigo-300 text-[10.5px] font-bold shadow-xs">
+                            <span>2026/24: &gt;48 Ay (Rapor/Ek-1/b + Likidite ≤ 0,50)</span>
+                          </div>
+                        )}
+                        {pesinatTarihi > '2027-02-01' && (
+                          <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300 text-[10.5px] font-bold shadow-xs">
+                            <AlertTriangle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+                            <span>İlk Taksit 01.02.2027&apos;yi Geçemez</span>
+                          </div>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>
@@ -1839,6 +1860,11 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
               >
                 <span>📝 Ek-1/b</span>
                 <span>Mali Durum Bildirim Formu</span>
+                {genelgeModu === '2026-24' && (parseInt(customTaksit || '0', 10) || taksitSayisi) <= 48 && (
+                  <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-teal-500/20 text-teal-800 dark:text-teal-200 font-extrabold">
+                    ≤48 Ay Gerekmez
+                  </span>
+                )}
               </button>
             </div>
 
@@ -2396,46 +2422,98 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
 
                     <div className="text-center font-bold text-xs sm:text-[12px] tracking-wide border-b pb-0.5">
                       ÇOK ZOR DURUM VE TEMİNAT DEĞER TESPİT ESASLARI
+                      {genelgeModu === '2026-24' && (
+                        <div className="text-[10px] font-semibold text-gray-700 mt-0.5">
+                          (2026/24 Sayılı Genelge – 03.12.2026 / 01.02.2027 Dönemi Güncel Hükümleri İşlenmiştir)
+                        </div>
+                      )}
                     </div>
 
-                    <div className="space-y-1.5 text-justify">
-                      <div className="font-bold text-[11px]">1.1. Borç türü bazında belirlenen limit üzerinde borcu olanlar için çok zor durum tespiti</div>
-                      <p>
-                        Tecil talebinde bulunan borçluların çok zor durumda olup olmadıkları, aşağıda belirtilen likidite oranlarına göre tespit edilecektir:
-                      </p>
-                      <ul className="list-disc pl-4 space-y-0.5">
-                        <li>
-                          <strong>Bilanço esasına göre:</strong> Likidite oranı; <em>“Dönen Varlıklar – Stoklar / Kısa Vadeli Yabancı Kaynaklar”</em> formülüne göre hesaplanacaktır.
-                        </li>
-                        <li>
-                          <strong>İşletme hesabı esasına göre:</strong> Likidite oranı; <em>“Kasa + Banka + Kısa Vadeli Alacaklar / Kısa Vadeli Borçlar”</em> formülüne göre hesaplanacaktır.
-                        </li>
-                      </ul>
-                      <p>
-                        Çok zor durum tespiti, 3568 sayılı Kanuna göre ruhsat almış serbest muhasebeci mali müşavirler veya yeminli mali müşavirler tarafından tespit edilerek çok zor durum raporu ile belgelendirilecektir.
-                      </p>
-
-                      <div className="font-bold pt-0.5 text-[11px]">1.2. Borç türü bazında belirlenen limiti aşmayan borcu olanlar için çok zor durum tespiti</div>
-                      <p>
-                        Borç türü bazında belirlenen limiti aşmayan borcu olanlar için çok zor durum tespiti, <strong>mali durum bildirim formu (Ek-1/b)</strong> ile beyan edecekleri bilgiler esas alınarak Kurum tarafından yapılacaktır.
-                      </p>
-
-                      <div className="font-bold pt-0.5 text-[11px]">1.3. Likidite oranı ve tecil süresi</div>
-                      <p>
-                        Likidite oranının; <strong>"1,00" ve altında</strong> olması halinde çok zor durum kabul edilir, <strong>"1,01" ve üzerinde</strong> olması halinde tecil talebi reddedilir.
-                      </p>
-                      <p>
-                        Likidite oranının <strong>"0,51" ila "1,00"</strong> aralığında olması halinde <strong>azami 36 aya kadar</strong>, <strong>"0,50" ve altında</strong> olması durumunda ise <strong>azami 72 aya kadar</strong> eşit taksitler halinde tecil yapılabilir. Likidite oranında virgülden sonraki ilk iki rakam dikkate alınır, yuvarlama yapılmaz.
-                      </p>
-
-                      <div className="font-bold pt-1 border-t text-[11px]">
-                        Tecil işlemlerinde teminat olarak gösterilen taşınır ve taşınmazların değer tespitlerinin yapılması
+                    {genelgeModu === '2026-24' && (
+                      <div className="no-print p-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[10.5px] font-semibold">
+                        ℹ️ <strong>2026/24 Genelgesi Uyarısı:</strong> Genelgenin 1. Bölüm 2. maddesi uyarınca 2024/12 eki arka sayfasında yer alan eski likidite oranı ve tecil süresi hükümleri dikkate alınmaz. Aşağıdaki metin 2026/24 hükümlerine göre güncellenmiştir.
                       </div>
-                      <p><strong>A)</strong> Taşınmaz değer tespitlerinde SPK lisanslı değerleme uzmanları, TMMOB, bankalar ve sigorta şirketleri veya mahkemelerce düzenlenen raporlar esas alınır.</p>
-                      <p><strong>B)</strong> Raporu düzenleyen kişilerin yetki ve ruhsat belgeleri rapora eklenmelidir.</p>
-                      <p><strong>C)</strong> Taşınır mallarda değer tespiti sosyal güvenlik icra memuru tarafından yapılır.</p>
-                      <p><strong>D)</strong> Teminat olarak üzerinde takyidat bulunmayan ve satışı kolay mallar tercih edilir.</p>
-                    </div>
+                    )}
+
+                    {genelgeModu === '2026-24' ? (
+                      <div className="space-y-1.5 text-justify">
+                        <div className="font-bold text-[11px]">1.1. 48 ayı aşan taleplerde limit üzeri borçlar için çok zor durum tespiti (Ek-1/a)</div>
+                        <p>
+                          2026/24 sayılı Genelge uyarınca <strong>48 ay ve altındaki</strong> tecil taleplerinde çok zor durum raporu veya mali durum bildirim formu aranmaz; borçlar azami 48 eşit taksitte ödenmek üzere tecil edilir. <strong>48 ayı aşan (49–72 ay)</strong> taksit taleplerinde ise borç türü bazında belirlenen limitin (900.000 TL) üzerinde borcu bulunanlar için likidite oranı aşağıdaki formüllere göre SMMM/YMM tarafından düzenlenen Çok Zor Durum Raporu (Ek-1/a) ile belgelendirilir:
+                        </p>
+                        <ul className="list-disc pl-4 space-y-0.5">
+                          <li>
+                            <strong>Bilanço esasına göre:</strong> Likidite oranı; <em>“Dönen Varlıklar – Stoklar / Kısa Vadeli Yabancı Kaynaklar”</em> formülüne göre hesaplanacaktır.
+                          </li>
+                          <li>
+                            <strong>İşletme hesabı esasına göre:</strong> Likidite oranı; <em>“Kasa + Banka + Kısa Vadeli Alacaklar / Kısa Vadeli Borçlar”</em> formülüne göre hesaplanacaktır.
+                          </li>
+                        </ul>
+
+                        <div className="font-bold pt-0.5 text-[11px]">1.2. 48 ayı aşan taleplerde limit ve altı borçlar için çok zor durum tespiti (Ek-1/b)</div>
+                        <p>
+                          48 ayı aşan taksit taleplerinde borç türü bazında belirlenen limiti (900.000 TL) aşmayan 4/1-a borçluları ile 4/1-b kapsamındaki sigortalılar için çok zor durum tespiti, <strong>Mali Durum Bildirim Formu (Ek-1/b)</strong> ile beyan edecekleri bilgiler esas alınarak Kurum tarafından yapılacaktır.
+                        </p>
+
+                        <div className="font-bold pt-0.5 text-[11px]">1.3. Likidite oranı, tecil süresi ve faiz oranı (2026/24 Sayılı Genelge Esasları)</div>
+                        <p>
+                          03.12.2026 – 01.02.2027 tarihleri arasında yapılacak başvurularda (2024/12 sayılı Genelge eklerinin arka sayfalarındaki eski süre ve ret hükümleri dikkate alınmaksızın) likidite oranına göre aşağıdaki süreler uygulanır:
+                        </p>
+                        <p>
+                          • Likidite oranının <strong>"0,50"nin üzerinde</strong> olması hâlinde (1,01 ve üzeri dâhil reddedilmeksizin) <strong>azami 48 ay</strong> eşit taksitler hâlinde,<br />
+                          • Likidite oranının <strong>"0,50" ve altında</strong> olması hâlinde <strong>azami 72 ay</strong> eşit taksitler hâlinde tecil yapılabilir. <strong>48 ayı aşan taleplerde kademeli tecil uygulanmaz.</strong><br />
+                          • Çok zor durumuna ilişkin bilgi ve belge sunulmaması hâlinde borçlar <strong>azami 48 eşit taksit</strong> ile tecil edilebilir. Likidite oranında virgülden sonraki ilk iki rakam dikkate alınır, yuvarlama yapılmaz.<br />
+                          • Yıllık tecil faizi oranı <strong>%18</strong> olup, belirlenen ilk taksit (peşinat) tutarının en geç <strong>01.02.2027</strong> tarihine kadar defaten ödenmesi şarttır; aksi hâlde %18 tecil faizinden yararlandırılmaz.
+                        </p>
+
+                        <div className="font-bold pt-1 border-t text-[11px]">
+                          Tecil işlemlerinde teminat olarak gösterilen taşınır ve taşınmazların değer tespitlerinin yapılması
+                        </div>
+                        <p><strong>A)</strong> Taşınmaz değer tespitlerinde SPK lisanslı değerleme uzmanları, TMMOB, bankalar ve sigorta şirketleri veya mahkemelerce düzenlenen raporlar esas alınır.</p>
+                        <p><strong>B)</strong> Raporu düzenleyen kişilerin yetki ve ruhsat belgeleri rapora eklenmelidir.</p>
+                        <p><strong>C)</strong> Taşınır mallarda değer tespiti sosyal güvenlik icra memuru tarafından yapılır.</p>
+                        <p><strong>D)</strong> Teminat olarak üzerinde takyidat bulunmayan ve satışı kolay mallar tercih edilir.</p>
+                      </div>
+                    ) : (
+                      <div className="space-y-1.5 text-justify">
+                        <div className="font-bold text-[11px]">1.1. Borç türü bazında belirlenen limit üzerinde borcu olanlar için çok zor durum tespiti</div>
+                        <p>
+                          Tecil talebinde bulunan borçluların çok zor durumda olup olmadıkları, aşağıda belirtilen likidite oranlarına göre tespit edilecektir:
+                        </p>
+                        <ul className="list-disc pl-4 space-y-0.5">
+                          <li>
+                            <strong>Bilanço esasına göre:</strong> Likidite oranı; <em>“Dönen Varlıklar – Stoklar / Kısa Vadeli Yabancı Kaynaklar”</em> formülüne göre hesaplanacaktır.
+                          </li>
+                          <li>
+                            <strong>İşletme hesabı esasına göre:</strong> Likidite oranı; <em>“Kasa + Banka + Kısa Vadeli Alacaklar / Kısa Vadeli Borçlar”</em> formülüne göre hesaplanacaktır.
+                          </li>
+                        </ul>
+                        <p>
+                          Çok zor durum tespiti, 3568 sayılı Kanuna göre ruhsat almış serbest muhasebeci mali müşavirler veya yeminli mali müşavirler tarafından tespit edilerek çok zor durum raporu ile belgelendirilecektir.
+                        </p>
+
+                        <div className="font-bold pt-0.5 text-[11px]">1.2. Borç türü bazında belirlenen limiti aşmayan borcu olanlar için çok zor durum tespiti</div>
+                        <p>
+                          Borç türü bazında belirlenen limiti aşmayan borcu olanlar için çok zor durum tespiti, <strong>mali durum bildirim formu (Ek-1/b)</strong> ile beyan edecekleri bilgiler esas alınarak Kurum tarafından yapılacaktır.
+                        </p>
+
+                        <div className="font-bold pt-0.5 text-[11px]">1.3. Likidite oranı ve tecil süresi</div>
+                        <p>
+                          Likidite oranının; <strong>"1,00" ve altında</strong> olması halinde çok zor durum kabul edilir, <strong>"1,01" ve üzerinde</strong> olması halinde tecil talebi reddedilir.
+                        </p>
+                        <p>
+                          Likidite oranının <strong>"0,51" ila "1,00"</strong> aralığında olması halinde <strong>azami 36 aya kadar</strong>, <strong>"0,50" ve altında</strong> olması durumunda ise <strong>azami 72 aya kadar</strong> eşit taksitler halinde tecil yapılabilir. Likidite oranında virgülden sonraki ilk iki rakam dikkate alınır, yuvarlama yapılmaz.
+                        </p>
+
+                        <div className="font-bold pt-1 border-t text-[11px]">
+                          Tecil işlemlerinde teminat olarak gösterilen taşınır ve taşınmazların değer tespitlerinin yapılması
+                        </div>
+                        <p><strong>A)</strong> Taşınmaz değer tespitlerinde SPK lisanslı değerleme uzmanları, TMMOB, bankalar ve sigorta şirketleri veya mahkemelerce düzenlenen raporlar esas alınır.</p>
+                        <p><strong>B)</strong> Raporu düzenleyen kişilerin yetki ve ruhsat belgeleri rapora eklenmelidir.</p>
+                        <p><strong>C)</strong> Taşınır mallarda değer tespiti sosyal güvenlik icra memuru tarafından yapılır.</p>
+                        <p><strong>D)</strong> Teminat olarak üzerinde takyidat bulunmayan ve satışı kolay mallar tercih edilir.</p>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -2461,6 +2539,11 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                       <div className="text-[10px] font-normal italic">
                         (Borçlu Tarafından Doldurulacaktır - 900.000 TL ve Altındaki Borçlar İçin)
                       </div>
+                      {genelgeModu === '2026-24' && (
+                        <div className="text-[9.5px] font-semibold text-gray-700">
+                          (2026/24 Genelgesi uyarınca 48 ay ve altı taleplerde aranmaz; yalnızca 48 ayı aşan talepler için doldurulur)
+                        </div>
+                      )}
                     </div>
 
                     <div className="text-center pt-0.5 space-y-0.5 font-bold text-[11px]">
@@ -2911,6 +2994,12 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                       <span className="text-gray-500 font-sans text-[10px]">2/2</span>
                       <span className="text-xs">Ek-1/b Arka Sayfa</span>
                     </div>
+
+                    {genelgeModu === '2026-24' && (
+                      <div className="no-print p-1.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-[10px] font-semibold">
+                        ℹ️ <strong>2026/24 Genelgesi Notu:</strong> Ek-1/b formu yalnızca 48 ayı aşan (49–72 ay) taleplerde gerekir; likidite oranı 0,50 ve altında ise azami 72 ay, 0,50 üzerinde ise azami 48 ay eşit taksit uygulanır.
+                      </div>
+                    )}
 
                     {/* Tablo 1: Kısa Vadeli Alacaklar */}
                     <div>

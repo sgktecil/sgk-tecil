@@ -14,7 +14,9 @@ import {
   parseTL,
   calculate6183,
   getYetkiBilgisi,
-  getTodayDateISO
+  getTodayDateISO,
+  detectIlGrubu,
+  IlYetkiGrubu
 } from './utils/calculator';
 import { extractSgimAndSgm, cleanSgmName, extractSicilSiraNo } from './utils/sgkFormParser';
 import {
@@ -34,7 +36,9 @@ import {
   FileCheck,
   FileSignature,
   Lock,
-  BarChart3
+  BarChart3,
+  BookOpen,
+  Clock
 } from 'lucide-react';
 import { safeStorage } from './utils/storage';
 import { fetchSiteStatus, updateSiteStatus } from './utils/siteStatusService';
@@ -202,12 +206,16 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isDevHost, adminUnlockedSession]);
 
+  // Genelge Modu: '2026-24' (03.12.2026 - 01.02.2027 %18 Faiz) | 'standart' (2024/12 & 2026/15)
+  const [genelgeModu, setGenelgeModu] = useState<'2026-24' | 'standart'>('2026-24');
+  const [ilYetkiGrubu, setIlYetkiGrubu] = useState<IlYetkiGrubu>('buyuksehir');
+
   // Form Inputs - Kullanıcı giriş yapıncaya kadar tamamen boş başlatılır
   const [borcInput, setBorcInput] = useState('');
   const [taksitSayisi, setTaksitSayisi] = useState(36);
   const [taksitInput, setTaksitInput] = useState('36');
   const [pesinatTarihi, setPesinatTarihi] = useState(() => getTodayDateISO());
-  const [faizOraniInput, setFaizOraniInput] = useState('39');
+  const [faizOraniInput, setFaizOraniInput] = useState('18');
   const [teminatLimitiInput, setTeminatLimitiInput] = useState('10.000.000,00');
   // Peşinat modu: 'taksiteGore' (Borç / Taksit Sayısı) | 'yuzdeOn' (Borç * 0.10) | 'manuel'
   const [pesinatMode, setPesinatMode] = useState<'taksiteGore' | 'yuzdeOn' | 'manuel'>('taksiteGore');
@@ -216,6 +224,9 @@ export default function App() {
   // Accordion toggles
   const [likiditeOpen, setLikiditeOpen] = useState(false);
   const [teminatOpen, setTeminatOpen] = useState(false);
+  const [devamEdenOpen, setDevamEdenOpen] = useState(false);
+  const [mevcutKalanTaksitInput, setMevcutKalanTaksitInput] = useState('');
+  const [mevcutPlanDurumu, setMevcutPlanDurumu] = useState<'likidite_050_ustu' | 'raporsuz_36ay' | 'likidite_050_alti'>('raporsuz_36ay');
 
   // Likidite inputs (Kullanıcı girmeden önce tutar olmaması için boş başlatılır)
   const [likiditeTab, setLikiditeTab] = useState<'bilanco' | 'isletme'>('bilanco');
@@ -234,7 +245,7 @@ export default function App() {
 
   // Hesaplama sonucu - Borç girilmeden önce boş cetvel
   const [hesapSonucu, setHesapSonucu] = useState(() => {
-    return calculate6183(0, taksitSayisi, 0, pesinatTarihi, 39, 'kanuni', false);
+    return calculate6183(0, taksitSayisi, 0, pesinatTarihi, 18, 'kanuni', false);
   });
 
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -246,7 +257,23 @@ export default function App() {
 
   const parseFaizOrani = (val: string): number => {
     const parsed = parseFloat(val.replace(',', '.'));
-    return !isNaN(parsed) && parsed >= 0 ? parsed : 39;
+    return !isNaN(parsed) && parsed >= 0 ? parsed : genelgeModu === '2026-24' ? 18 : 29;
+  };
+
+  const handleGenelgeModuChange = (yeniMod: '2026-24' | 'standart') => {
+    setGenelgeModu(yeniMod);
+    const yeniOranStr = yeniMod === '2026-24' ? '18' : '29';
+    const yeniOranNum = yeniMod === '2026-24' ? 18 : 29;
+    setFaizOraniInput(yeniOranStr);
+    const borc = parseTL(borcInput);
+    const pesinat = parseTL(pesinatInput);
+    const res = calculate6183(borc, taksitSayisi, pesinat, pesinatTarihi, yeniOranNum, planTipi, pesinatDahilMi);
+    setHesapSonucu(res);
+    showToast(
+      yeniMod === '2026-24'
+        ? '2026/24 Genelgesi (%18 faiz, 48 ay raporsuz sınır, güncel SGM yetkileri) aktif edildi.'
+        : 'Standart 2024/12 & 2026/15 Genelgesi usulüne geçildi (%29).'
+    );
   };
 
   const handlePlanTipiChange = (newPlan: 'kanuni' | 'esit') => {
@@ -269,6 +296,27 @@ export default function App() {
     showToast(newPd ? 'Peşinat tablonun 1. sırasına dahil edildi.' : 'Peşinat tablodan ayrıldı.');
   };
 
+  const getAutoPesinat = (borcVal: number, vadeVal: number, mode: 'taksiteGore' | 'yuzdeOn' | 'manuel' = pesinatMode): number => {
+    if (borcVal <= 0) return 0;
+    if (mode === 'yuzdeOn') {
+      return Math.round(borcVal * 0.1 * 100) / 100;
+    }
+    return Math.round((borcVal / Math.max(1, vadeVal)) * 100) / 100;
+  };
+
+  const handlePesinatModeSelect = (newMode: 'taksiteGore' | 'yuzdeOn' | 'manuel') => {
+    setPesinatMode(newMode);
+    if (newMode === 'manuel') return;
+    const borc = parseTL(borcInput);
+    if (borc > 0) {
+      const autoP = getAutoPesinat(borc, taksitSayisi, newMode);
+      setPesinatInput(formatTL(autoP));
+      const faiz = parseFaizOrani(faizOraniInput);
+      const res = calculate6183(borc, taksitSayisi, autoP, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
+      setHesapSonucu(res);
+    }
+  };
+
   const handleBorcChange = (val: string) => {
     setBorcInput(val);
   };
@@ -277,8 +325,10 @@ export default function App() {
     const numeric = parseTL(borcInput);
     if (numeric > 0) {
       setBorcInput(formatTL(numeric));
-      const autoPesinat = Math.round((numeric / taksitSayisi) * 100) / 100;
-      setPesinatInput(formatTL(autoPesinat));
+      const autoPesinat = pesinatMode === 'manuel' ? parseTL(pesinatInput) : getAutoPesinat(numeric, taksitSayisi);
+      if (pesinatMode !== 'manuel') {
+        setPesinatInput(formatTL(autoPesinat));
+      }
       const faiz = parseFaizOrani(faizOraniInput);
       const res = calculate6183(numeric, taksitSayisi, autoPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
       setHesapSonucu(res);
@@ -287,6 +337,7 @@ export default function App() {
 
   const handlePesinatChange = (val: string) => {
     setPesinatInput(val);
+    setPesinatMode('manuel');
     const num = parseTL(val);
     if (!isNaN(num) && num >= 0) {
       const borc = parseTL(borcInput);
@@ -337,8 +388,10 @@ export default function App() {
     setTaksitSayisi(newVade);
     setTaksitInput(newVade.toString());
     const borc = parseTL(borcInput);
-    const autoPesinat = Math.round((borc / newVade) * 100) / 100;
-    setPesinatInput(formatTL(autoPesinat));
+    const autoPesinat = pesinatMode === 'manuel' ? parseTL(pesinatInput) : getAutoPesinat(borc, newVade);
+    if (pesinatMode !== 'manuel') {
+      setPesinatInput(formatTL(autoPesinat));
+    }
     const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(borc, newVade, autoPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
     setHesapSonucu(res);
@@ -351,9 +404,10 @@ export default function App() {
     setTaksitSayisi(validVade);
     setTaksitInput(validVade.toString());
     const borc = parseTL(borcInput);
-    // Taksit sayısı girilince peşinatı doğrudan otomatik hesapla (Borç / Taksit Sayısı)
-    const autoPesinat = Math.round((borc / validVade) * 100) / 100;
-    setPesinatInput(formatTL(autoPesinat));
+    const autoPesinat = pesinatMode === 'manuel' ? parseTL(pesinatInput) : getAutoPesinat(borc, validVade);
+    if (pesinatMode !== 'manuel') {
+      setPesinatInput(formatTL(autoPesinat));
+    }
     const faiz = parseFaizOrani(faizOraniInput);
     const res = calculate6183(borc, validVade, autoPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
     setHesapSonucu(res);
@@ -461,6 +515,11 @@ export default function App() {
           ...(nextMerkez ? { sgkMerkezi: nextMerkez } : {}),
         };
       });
+
+      const detectedGroup = detectIlGrubu(parsedLocation.il || borcluInfo.ilMudurlugu);
+      if (detectedGroup) {
+        setIlYetkiGrubu(detectedGroup);
+      }
     }
   };
 
@@ -470,7 +529,8 @@ export default function App() {
   const currentTeminatGerekli = currentBorc > currentTeminatLimit;
   const currentAsanKisim = Math.max(0, currentBorc - currentTeminatLimit);
   const currentGerekenTeminat = currentTeminatGerekli ? currentAsanKisim / 2 : 0;
-  const currentYetki = getYetkiBilgisi(currentBorc);
+  const currentYetki = getYetkiBilgisi(currentBorc, genelgeModu, ilYetkiGrubu);
+  const isAfter202624Deadline = genelgeModu === '2026-24' && Boolean(pesinatTarihi) && pesinatTarihi > '2027-02-01';
 
   // Bilanço likidite
   const bDv = parseTL(bilancoDv);
@@ -546,6 +606,7 @@ export default function App() {
           isletmeData={{ kasa: iKasa, banka: iBanka, alacak: iAlacak, borclar: iBorc }}
           initialBorclu={borcluInfo}
           faizOrani={parseFaizOrani(faizOraniInput)}
+          genelgeModu={genelgeModu}
         />
 
         {/* Calculation Input Card */}
@@ -566,7 +627,48 @@ export default function App() {
                 <h2 className="text-xl font-bold tracking-tight text-slate-800 dark:text-slate-100">
                   Borç ve Tecil Parametreleri
                 </h2>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  {genelgeModu === '2026-24'
+                    ? '2026/24 Genelgesi (%18 Faiz • 03.12.2026 – 01.02.2027) rehberliği aktif'
+                    : 'Genel 2024/12 & 2026/15 Genelge usulü aktif'}
+                </p>
               </div>
+            </div>
+
+            <div className="flex items-center flex-wrap gap-2">
+              <div className="inline-flex p-1 rounded-2xl border bg-slate-100 dark:bg-slate-800/80" style={{ borderColor: 'var(--border-primary)' }}>
+                <button
+                  type="button"
+                  onClick={() => handleGenelgeModuChange('2026-24')}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                    genelgeModu === '2026-24'
+                      ? 'bg-teal-600 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  2026/24 Genelgesi (%18)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleGenelgeModuChange('standart')}
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                    genelgeModu === 'standart'
+                      ? 'bg-slate-700 text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Standart Usul
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => openDrawer('bilgiTab', '📖 Bilgi Portalı & 2026/24 (%18) Genelge')}
+                className="px-3 py-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 hover:bg-amber-500/20 text-amber-800 dark:text-amber-300 text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span>2026/24 Genelge Metni</span>
+              </button>
             </div>
           </div>
 
@@ -655,7 +757,7 @@ export default function App() {
                 {/* Hızlı Vade Seçimi - Tek Satır (Asla 2 satıra taşmaz) */}
                 <div className="flex items-center justify-between gap-1 pt-0.5 flex-nowrap text-[10px]">
                   <span className="text-slate-400 font-bold shrink-0">Hızlı:</span>
-                  {[12, 24, 36, 48, 59, 72].map((m) => (
+                  {[12, 24, 36, 48, 60, 72].map((m) => (
                     <button
                       key={m}
                       type="button"
@@ -665,7 +767,13 @@ export default function App() {
                           ? 'bg-teal-600 text-white shadow-xs'
                           : 'bg-slate-500/10 hover:bg-slate-500/20 text-slate-700 dark:text-slate-300'
                       }`}
-                      title={`${m} ay vadeyi doğrudan seç`}
+                      title={
+                        genelgeModu === '2026-24' && m === 48
+                          ? '2026/24 Genelgesi raporsuz azami 48 ay vadeyi seç'
+                          : genelgeModu === '2026-24' && m > 48
+                          ? `${m} ay (Likidite ≤ 0,50 ve Ek-1/a veya Ek-1/b gerektirir)`
+                          : `${m} ay vadeyi doğrudan seç`
+                      }
                     >
                       {m} Ay
                     </button>
@@ -691,22 +799,60 @@ export default function App() {
 
               {/* Peşinat Tarihi */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Başlangıç / Peşinat Tarihi
-                </label>
+                <div className="flex items-center justify-between gap-1">
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Başlangıç / Peşinat Tarihi
+                  </label>
+                  {genelgeModu === '2026-24' && (
+                    <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300">
+                      Son: 01.02.2027
+                    </span>
+                  )}
+                </div>
                 <input
                   type="date"
                   value={pesinatTarihi}
                   onChange={(e) => handlePesinatTarihiChange(e.target.value)}
-                  className="form-control-custom font-bold"
+                  className={`form-control-custom font-bold ${
+                    isAfter202624Deadline ? 'border-rose-500 ring-1 ring-rose-500/40' : ''
+                  }`}
                 />
+                {isAfter202624Deadline && (
+                  <div className="text-[11px] text-rose-600 dark:text-rose-400 font-bold flex items-center justify-between gap-2 pt-0.5">
+                    <span>⚠️ 01.02.2027 geçilirse %18 faiz uygulanmaz!</span>
+                    <button
+                      type="button"
+                      onClick={() => handlePesinatTarihiChange('2027-02-01')}
+                      className="underline shrink-0 cursor-pointer"
+                    >
+                      01.02.2027 Yap
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Yıllık Faiz Oranı */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Yıllık Tecil Faizi Oranı (%)
-                </label>
+                <div className="flex items-center justify-between gap-1">
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                    Yıllık Tecil Faizi Oranı (%)
+                  </label>
+                  {genelgeModu === '2026-24' && (
+                    parseFaizOrani(faizOraniInput) !== 18 ? (
+                      <button
+                        type="button"
+                        onClick={() => handleFaizOraniChange('18')}
+                        className="text-[10px] font-bold text-amber-600 dark:text-amber-400 underline cursor-pointer"
+                      >
+                        %18&apos;e Sıfırla
+                      </button>
+                    ) : (
+                      <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400">
+                        2026/24: %18
+                      </span>
+                    )
+                  )}
+                </div>
                 <div className="relative">
                   <input
                     type="text"
@@ -723,13 +869,31 @@ export default function App() {
                 <div className="flex items-center justify-between flex-wrap gap-1.5">
                   <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
                     <span>İlk Taksit / Peşinat *</span>
-                    <span className="text-[10px] px-2 py-0.5 rounded-full bg-teal-500/10 text-teal-700 dark:text-teal-300 font-bold border border-teal-500/20">
-                      ⚡ Otomatik (1/{taksitSayisi})
-                    </span>
                   </label>
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    Taksit sayısına göre otomatik hesaplanır
-                  </span>
+                  <div className="inline-flex items-center gap-1 bg-slate-500/10 p-0.5 rounded-lg text-[10px]">
+                    <button
+                      type="button"
+                      onClick={() => handlePesinatModeSelect('taksiteGore')}
+                      className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
+                        pesinatMode === 'taksiteGore'
+                          ? 'bg-teal-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                      }`}
+                    >
+                      1/{taksitSayisi} Taksit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handlePesinatModeSelect('yuzdeOn')}
+                      className={`px-2 py-0.5 rounded font-bold cursor-pointer transition-colors ${
+                        pesinatMode === 'yuzdeOn'
+                          ? 'bg-teal-600 text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                      }`}
+                    >
+                      Asgari %10
+                    </button>
+                  </div>
                 </div>
                 <div className="relative">
                   <input
@@ -740,24 +904,85 @@ export default function App() {
                       const num = parseTL(pesinatInput);
                       if (num >= 0) setPesinatInput(formatTL(num));
                     }}
-                    className="form-control-custom pr-9 font-bold text-amber-700 dark:text-amber-400"
+                    className={`form-control-custom pr-9 font-bold text-amber-700 dark:text-amber-400 ${
+                      currentBorc > 0 && parseTL(pesinatInput) < currentBorc * 0.1 - 0.05
+                        ? 'border-amber-500 ring-1 ring-amber-500/40'
+                        : ''
+                    }`}
                     placeholder="0,00"
                   />
                   <span className="absolute right-3 top-2.5 text-xs text-slate-400 font-bold">₺</span>
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500 px-1">
+                <div className="flex items-center justify-between text-[11px] text-slate-500 px-1 gap-2">
                   <span>
-                    Taksit sayısı ({taksitSayisi} ay) girilince ilk taksit / peşinat doğrudan eşit bölünerek güncellenir.
+                    {currentBorc > 0 && parseTL(pesinatInput) < currentBorc * 0.1 - 0.05 ? (
+                      <span className="text-amber-600 dark:text-amber-400 font-bold">
+                        ⚠️ 6183/48 asgari %10 ({formatTL(currentBorc * 0.1)} ₺) altında!
+                      </span>
+                    ) : genelgeModu === '2026-24' ? (
+                      <span>İlk taksitin tamamı en geç <strong>01.02.2027</strong>&apos;ye kadar ödenmelidir.</span>
+                    ) : (
+                      <span>Taksit sayısı ({taksitSayisi} ay) girilince ilk taksit / peşinat otomatik güncellenir.</span>
+                    )}
                   </span>
-                  <span className="font-bold text-slate-700 dark:text-slate-300">
+                  <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">
                     %{parseTL(borcInput) > 0 ? ((parseTL(pesinatInput) / parseTL(borcInput)) * 100).toFixed(1) : '0.0'}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* 36 Ayı Aşan Tecillerde Uygulama Kuralları ve Gerekli Belgeler Rehberi */}
-            {taksitSayisi > 36 && (
+            {/* Genelgeye Göre Akıllı Başvuru, Belge ve Süre Yönlendirmesi */}
+            {genelgeModu === '2026-24' && taksitSayisi <= 48 && (
+              <div className="p-4 sm:p-5 rounded-2xl bg-teal-500/10 border border-teal-500/30 text-slate-900 dark:text-slate-100 space-y-2.5 animate-in fade-in duration-200">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="flex items-start gap-2.5">
+                    <div className="p-2 rounded-xl bg-teal-500/20 text-teal-700 dark:text-teal-300 shrink-0 mt-0.5">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="font-extrabold block text-sm text-teal-900 dark:text-teal-200">
+                        2026/24 Genelgesi (%18) — {taksitSayisi} Ay (48 Ay ve Altı) Başvuru Rehberi
+                      </span>
+                      <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed mt-0.5">
+                        48 aya kadar (dâhil) taleplerde <strong>Çok Zor Durum Raporu (Ek-1/a) veya Mali Durum Bildirim Formu (Ek-1/b) istenmez</strong>; yalnızca <strong>Ek-1 Tecil Talep Formu</strong> yeterlidir.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setTaksitFormuOpen(true)}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-[11px] cursor-pointer shadow-xs transition-all shrink-0"
+                  >
+                    <FileSignature className="w-3.5 h-3.5" />
+                    <span>Ek-1 Talep Formunu Aç</span>
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px]">
+                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-teal-500/20">
+                    <strong className="text-slate-900 dark:text-slate-100 block">Dönem &amp; Son Gün:</strong>
+                    <span className="text-slate-600 dark:text-slate-300">
+                      <strong>2026/11 (Kasım) ve öncesi</strong> prim + 01.02.2027'ye kadar kesinleşmiş İPC kapsamdadır (2026/12 ve sonrası hariç). Başvuru &amp; peşinat son günü: <strong>01.02.2027</strong>.
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-teal-500/20">
+                    <strong className="text-slate-900 dark:text-slate-100 block">İcra, Haciz &amp; Yakalama:</strong>
+                    <span className="text-slate-600 dark:text-slate-300">
+                      İlk taksit ödenince icra/haciz/satış durur, <strong>araç yakalama şerhleri kalkar</strong> (mevcut hacizler baki kalır; satış ilanı varsa masraflarla satış iptal edilir).
+                    </span>
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white/80 dark:bg-slate-800/80 border border-teal-500/20">
+                    <strong className="text-slate-900 dark:text-slate-100 block">Yetki &amp; Ödeme Kolaylığı:</strong>
+                    <span className="text-slate-600 dark:text-slate-300">
+                      Tutara bakılmaksızın SGM/İl komisyonunca sonuçlandırılır (<strong>Merkeze gönderilmez</strong>). Plan sisteme girilince tebliğ beklenmeden bankadan ödenebilir.
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {(genelgeModu === '2026-24' ? taksitSayisi > 48 : taksitSayisi > 36) && (
               <div className="p-4 sm:p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-950 dark:text-amber-100 space-y-3 animate-in fade-in duration-200">
                 <div className="flex items-start gap-3">
                   <div className="p-2 rounded-xl bg-amber-500/20 text-amber-700 dark:text-amber-300 shrink-0 mt-0.5">
@@ -765,10 +990,18 @@ export default function App() {
                   </div>
                   <div className="space-y-1">
                     <span className="font-extrabold block text-sm text-amber-900 dark:text-amber-200">
-                      ⚠️ {taksitSayisi} Ay Tecil İçin Uygulama Kuralları ve Kullanılacak Resmî Belgeler
+                      ⚠️ {taksitSayisi} Ay Tecil İçin Uygulama Kuralları ve Gerekli Belgeler ({genelgeModu === '2026-24' ? '2026/24 Genelgesi' : '2024/12 & 2026/15'})
                     </span>
                     <p className="text-xs text-amber-800 dark:text-amber-300/90 leading-relaxed">
-                      SGK 2024/12 ve 2026/15 sayılı Genelgeleri uyarınca, <strong>36 ayı aşan ({taksitSayisi} ay)</strong> tecil taleplerinde <strong>kademeli taksitlendirme yapılamaz</strong>; yalnızca eşit taksitler halinde ödeme planı düzenlenebilir.
+                      {genelgeModu === '2026-24' ? (
+                        <>
+                          2026/24 sayılı Genelge uyarınca, <strong>48 ayı aşan ({taksitSayisi} ay)</strong> tecil taleplerinde <strong>kademeli tecil uygulanamaz</strong> ve çok zor durum tespiti için <strong>Ek-1/a veya Ek-1/b</strong> zorunludur. <em>(Eklerin arka sayfalarındaki eski likidite ve süre bilgileri dikkate alınmaz.)</em>
+                        </>
+                      ) : (
+                        <>
+                          SGK 2024/12 ve 2026/15 sayılı Genelgeleri uyarınca, <strong>36 ayı aşan ({taksitSayisi} ay)</strong> tecil taleplerinde <strong>kademeli taksitlendirme yapılamaz</strong>; yalnızca eşit taksitler halinde ödeme planı düzenlenebilir.
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
@@ -783,11 +1016,11 @@ export default function App() {
                     </div>
                     {currentBorc > 900000 ? (
                       <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-normal">
-                        Toplam borç <strong>{formatTL(currentBorc)} ₺</strong> (900.000 TL üzeri) olduğundan, borçludan <strong>SMMM veya YMM onaylı Çok Zor Durum Raporu (Ek 1-a)</strong> alınması zorunludur.
+                        Toplam borç <strong>{formatTL(currentBorc)} ₺</strong> (900.000 TL üzeri) olduğundan, 4/1-a işverenlerde <strong>SMMM veya YMM onaylı Çok Zor Durum Raporu (Ek-1/a)</strong> alınması zorunludur <em>(4/1-b'de Mali Durum Bildirim Formu kullanılır)</em>.
                       </div>
                     ) : (
                       <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-normal">
-                        Toplam borç <strong>{formatTL(currentBorc)} ₺</strong> (900.000 TL ve altı) olduğundan, borçlunun bizzat dolduracağı <strong>Mali Durum Bildirim Formu (Ek 1-b)</strong> yeterlidir.
+                        Toplam borç <strong>{formatTL(currentBorc)} ₺</strong> (900.000 TL ve altı) olduğundan, borçlunun bizzat dolduracağı <strong>Mali Durum Bildirim Formu (Ek-1/b)</strong> yeterlidir.
                       </div>
                     )}
                   </div>
@@ -799,7 +1032,15 @@ export default function App() {
                       <span>2. Rasyo / Likidite Oranı Şartı:</span>
                     </div>
                     <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-normal">
-                      36 ayı aşan ({taksitSayisi} ay) tecil verilebilmesi için Ek 1-a / Ek 1-b formunda tespit edilecek likidite oranının mutlaka <strong>0,50 ve altında</strong> olması şarttır. <em>(0,51 - 1,00 arası ise azami 36 ay verilebilir).</em>
+                      {genelgeModu === '2026-24' ? (
+                        <>
+                          48 ayı aşan ({taksitSayisi} ay) tecil verilebilmesi için Ek-1/a veya Ek-1/b'de likidite oranının mutlaka <strong>0,50 ve altında</strong> olması şarttır. <em>(0,50 üzeri ise raporsuz da azami 48 eşit taksit verilebilir.)</em>
+                        </>
+                      ) : (
+                        <>
+                          36 ayı aşan ({taksitSayisi} ay) tecil verilebilmesi için Ek-1/a / Ek-1/b formunda tespit edilecek likidite oranının mutlaka <strong>0,50 ve altında</strong> olması şarttır. <em>(0,51 - 1,00 arası ise azami 36 ay verilebilir).</em>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -826,7 +1067,7 @@ export default function App() {
                         <span>4. Resmî Başvuru Formu:</span>
                       </div>
                       <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-normal">
-                        Borçlunun imzalı <strong>SGK Tecil ve Taksitlendirme Talep Formu</strong> (Ek-1) eksiksiz düzenlenmelidir.
+                        Borçlunun imzalı <strong>SGK Tecil ve Taksitlendirme Talep Formu</strong> (Ek-1) en geç <strong>01.02.2027</strong>'ye kadar verilmelidir.
                       </div>
                     </div>
                     <button
@@ -842,7 +1083,7 @@ export default function App() {
               </div>
             )}
 
-            {/* Accordion 1: Teminat Değerlendirmesi */}
+            {/* Accordion 1: Teminat Değerlendirmesi & Yetki Makamı */}
             <div className="border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--border-primary)' }}>
               <button
                 type="button"
@@ -853,13 +1094,53 @@ export default function App() {
                   <div className="p-2.5 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:bg-amber-500 group-hover:!text-white group-hover:shadow-md group-hover:scale-105 transition-all duration-200">
                     <ShieldCheck className="w-4 h-4" />
                   </div>
-                  <span className="text-slate-800 dark:text-slate-100">Teminat Durumu &amp; Yetki Makamı İncelemesi</span>
+                  <span className="text-slate-800 dark:text-slate-100">
+                    Teminat Durumu &amp; Yetki Makamı İncelemesi ({genelgeModu === '2026-24' ? '2026/24 Limitleri' : 'Standart'})
+                  </span>
                 </div>
                 <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${teminatOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {teminatOpen && (
                 <div className="p-4 border-t space-y-3 text-xs bg-slate-500/5" style={{ borderColor: 'var(--border-primary)' }}>
+                  {genelgeModu === '2026-24' && (
+                    <div className="p-3 rounded-xl border bg-white dark:bg-slate-800 space-y-2" style={{ borderColor: 'var(--border-primary)' }}>
+                      <div className="flex items-center justify-between flex-wrap gap-2">
+                        <span className="font-bold text-slate-700 dark:text-slate-200 text-[11px]">
+                          İl Statüsü Seçimi (2026/24 Md. 6 SGM Yetki Sınırı):
+                        </span>
+                        {borcluInfo.ilMudurlugu && (
+                          <span className="text-[10px] font-bold text-teal-600 dark:text-teal-400">
+                            Dökümden algılanan il: {borcluInfo.ilMudurlugu}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        {[
+                          { id: 'istAnkIzm' as const, label: 'İstanbul, Ankara, İzmir', limit: '18.000.000 TL' },
+                          { id: 'buyuksehir' as const, label: 'Diğer Büyükşehirler', limit: '15.000.000 TL' },
+                          { id: 'diger' as const, label: 'Büyükşehir Olmayan İller', limit: '13.000.000 TL' },
+                        ].map((opt) => (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onClick={() => setIlYetkiGrubu(opt.id)}
+                            className={`p-2 rounded-xl border text-left transition-all cursor-pointer ${
+                              ilYetkiGrubu === opt.id
+                                ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                                : 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <div className="font-bold text-[11px]">{opt.label}</div>
+                            <div className={`text-[10px] ${ilYetkiGrubu === opt.id ? 'text-teal-100' : 'text-slate-500'}`}>
+                              SGM Yetkisi: {opt.limit}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="p-3 rounded-xl border bg-white dark:bg-slate-800 space-y-1" style={{ borderColor: 'var(--border-primary)' }}>
                       <span className="font-bold text-slate-500 text-[11px] block">Teminat Durumu:</span>
@@ -882,7 +1163,7 @@ export default function App() {
                       <div className="font-bold text-teal-700 dark:text-teal-400 text-sm">
                         {currentYetki.makam}
                       </div>
-                      <p className="text-[11px] text-slate-500">{currentYetki.aciklama}</p>
+                      <p className="text-[11px] text-slate-500 leading-relaxed">{currentYetki.aciklama}</p>
                     </div>
                   </div>
                 </div>
@@ -1020,7 +1301,11 @@ export default function App() {
                         </span>
                       ) : currentLikiditeRasyosu <= 0.5 ? (
                         <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 font-bold">
-                          ✓ Çok Zor Durum: Azami 72 Aya Kadar Tecil Edilebilir
+                          ✓ Çok Zor Durum: Azami 72 Aya Kadar Eşit Taksit Edilebilir
+                        </span>
+                      ) : genelgeModu === '2026-24' ? (
+                        <span className="px-2.5 py-1 rounded-full bg-teal-500/10 text-teal-700 dark:text-teal-300 font-bold">
+                          ℹ️ 2026/24 Genelgesi: Likidite &gt; 0,50 ➔ Azami 48 Eşit Taksit (Reddedilmez)
                         </span>
                       ) : currentLikiditeRasyosu <= 1.0 ? (
                         <span className="px-2.5 py-1 rounded-full bg-teal-500/10 text-teal-600 font-bold">
@@ -1038,16 +1323,24 @@ export default function App() {
                   <div className="p-3 rounded-xl border bg-slate-50 dark:bg-slate-900/50 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2" style={{ borderColor: 'var(--border-primary)' }}>
                     <div>
                       <span className="font-bold text-slate-700 dark:text-slate-200 block text-xs">
-                        Zor Durum Tespit Belgesi (2024/12 &amp; 2026/15 Genelgeleri):
+                        {genelgeModu === '2026-24'
+                          ? '48 Ayı Aşan Taleplerde Zor Durum Belgesi (2026/24 Genelgesi):'
+                          : 'Zor Durum Tespit Belgesi (2024/12 & 2026/15 Genelgeleri):'}
                       </span>
                       <span className="text-[11px] text-slate-500">
-                        {currentBorc > 900000
+                        {genelgeModu === '2026-24' && taksitSayisi <= 48
+                          ? '48 ay ve altı taleplerde belge sunulmadan tecil yapılabilir.'
+                          : currentBorc > 900000
                           ? `Borç tutarı 900.000 TL'yi aştığından (${formatTL(currentBorc)} ₺)`
                           : `Borç tutarı 900.000 TL ve altında olduğundan (${formatTL(currentBorc)} ₺)`}
                       </span>
                     </div>
                     <div>
-                      {currentBorc > 900000 ? (
+                      {genelgeModu === '2026-24' && taksitSayisi <= 48 ? (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 font-extrabold text-[11px] border border-teal-500/30">
+                          ✓ 48 Ay Altı: Sadece Ek-1 Yeterli (Rapor Gerekmez)
+                        </span>
+                      ) : currentBorc > 900000 ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-extrabold text-[11px] border border-amber-500/30">
                           📄 Ek 1-a: SMMM / YMM Onaylı Çok Zor Durum Raporu
                         </span>
@@ -1056,6 +1349,94 @@ export default function App() {
                           📝 Ek 1-b: Borçlu Beyanına Dayalı Mali Durum Bildirim Formu
                         </span>
                       )}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Accordion 3: 03/12/2026 Öncesi Devam Eden Teciller (+12 Taksit & Otomatik %18) */}
+            <div className="border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--border-primary)' }}>
+              <button
+                type="button"
+                onClick={() => setDevamEdenOpen(!devamEdenOpen)}
+                className="w-full p-4 flex items-center justify-between text-left hover:bg-slate-500/5 transition-colors cursor-pointer group"
+              >
+                <div className="flex items-center gap-3 font-bold text-xs">
+                  <div className="p-2.5 rounded-xl bg-teal-600/10 text-teal-600 dark:text-teal-400 group-hover:bg-teal-600 group-hover:!text-white group-hover:shadow-md group-hover:scale-105 transition-all duration-200">
+                    <Clock className="w-4 h-4" />
+                  </div>
+                  <span className="text-slate-800 dark:text-slate-100">
+                    03/12/2026 Öncesi Başlatılan Mevcut Teciller (+12 Taksit Uzatma &amp; Otomatik %18 Kontrolü)
+                  </span>
+                </div>
+                <ChevronDown className={`w-4 h-4 transition-transform duration-200 ${devamEdenOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {devamEdenOpen && (
+                <div className="p-4 border-t space-y-3 text-xs bg-slate-500/5" style={{ borderColor: 'var(--border-primary)' }}>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="p-3 rounded-xl border bg-white dark:bg-slate-800 space-y-2" style={{ borderColor: 'var(--border-primary)' }}>
+                      <div className="font-bold text-slate-900 dark:text-slate-100">
+                        1. Kalan Taksitlere +12 Taksit İlavesi (Son Talep: 01.02.2027)
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <div>
+                          <label className="text-[11px] font-semibold text-slate-500 block mb-1">Mevcut Tecil Türü:</label>
+                          <select
+                            value={mevcutPlanDurumu}
+                            onChange={(e) => setMevcutPlanDurumu(e.target.value as 'likidite_050_ustu' | 'raporsuz_36ay' | 'likidite_050_alti')}
+                            className="form-control-custom text-xs"
+                          >
+                            <option value="raporsuz_36ay">Raporsuz (≤ 36 Ay)</option>
+                            <option value="likidite_050_ustu">Likidite &gt; 0,50 (≤ 36 Ay)</option>
+                            <option value="likidite_050_alti">Likidite ≤ 0,50 (Azami 72 Ay)</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-[11px] font-semibold text-slate-500 block mb-1">Kalan Taksit Sayısı:</label>
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            value={mevcutKalanTaksitInput}
+                            onChange={(e) => setMevcutKalanTaksitInput(e.target.value.replace(/[^\d]/g, ''))}
+                            placeholder="Örn: 24"
+                            className="form-control-custom font-mono text-xs"
+                          />
+                        </div>
+                      </div>
+                      <div className="p-2.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-[11px] text-teal-900 dark:text-teal-200">
+                        {mevcutPlanDurumu === 'likidite_050_alti' ? (
+                          <span>Likidite ≤ 0,50 olan dosyalar zaten azami 72 ay sınırına tabi olduğundan bu kapsamdaki +12 taksit ilavesi likidite &gt; 0,50 ve raporsuz ≤ 36 ay dosyalar için düzenlenmiştir.</span>
+                        ) : (
+                          <>
+                            <strong>Yeniden çok zor durum tespiti gerekmez.</strong>{' '}
+                            {parseInt(mevcutKalanTaksitInput || '0', 10) > 0
+                              ? `Mevcut kalan ${parseInt(mevcutKalanTaksitInput, 10)} takside en fazla +12 taksit eklenerek ${parseInt(mevcutKalanTaksitInput, 10) + 12} takside çıkarılabilir.`
+                              : 'Kalan taksit sayısına en fazla +12 taksit ilave edilebilir; işlemi yürüten ünitece (yetki tutarına bakılmaksızın) sonuçlandırılır.'}
+                          </>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="p-3 rounded-xl border bg-white dark:bg-slate-800 space-y-2" style={{ borderColor: 'var(--border-primary)' }}>
+                      <div className="font-bold text-slate-900 dark:text-slate-100">
+                        2. Otomatik %18 Tecil Faizine Geçiş (İkinci Bölüm Md. 2)
+                      </div>
+                      <ul className="space-y-1.5 text-[11px] text-slate-600 dark:text-slate-300 list-disc pl-4">
+                        <li>
+                          Talep tarihinden <strong>03/12/2026</strong> tarihine kadar geçen süre için eski yürürlükteki oranlar uygulanır.
+                        </li>
+                        <li>
+                          <strong>03/12/2026 (dâhil) ve sonrası</strong> dönemler için kalan taksitlere yıllık <strong>%18</strong> tecil faizi uygulanır.
+                        </li>
+                        <li>
+                          <strong>Ek başvuru şartı aranmaz;</strong> devam eden ve henüz karara bağlanmamış tüm tecillere otomatik yansıtılır.
+                        </li>
+                        <li>
+                          Ayrıca 01.02.2027 itibarıyla vadesi geçmiş yeni borçlar (aksamış taksit olmamak ve talep şartıyla) mevcut plana eklenebilir; <strong>2026 Aralık ve sonrası</strong> hariçtir.
+                        </li>
+                      </ul>
                     </div>
                   </div>
                 </div>
@@ -1168,6 +1549,7 @@ export default function App() {
               anaBorc={hesapSonucu.anaPara}
               pesinatTarihi={pesinatTarihi}
               faizOrani={hesapSonucu.faizOrani}
+              genelgeModu={genelgeModu}
               onSelectVade={handleSelectAlternativeVade}
             />
 
