@@ -1814,7 +1814,7 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                             type="button"
                             onClick={() => {
                               document
-                                .getElementById('knowledge-item-2026-24-ikinci-bolum-ornekler')
+                                .getElementById('knowledge-examples-section')
                                 ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                             }}
                             className="text-[10px] px-2.5 py-0.5 rounded-full bg-amber-500 hover:bg-amber-600 text-white font-bold shadow-2xs transition-colors cursor-pointer"
@@ -1859,44 +1859,94 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                         Aramanızla eşleşen mevzuat kaydı bulunamadı.
                       </div>
                     ) : (
-                      filteredKnowledge.map((item) => (
-                        <div
-                          key={item.id}
-                          id={`knowledge-item-${item.id}`}
-                          className="p-4 rounded-2xl border space-y-2.5"
-                          style={{ backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-primary)' }}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="font-bold text-sm text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                              <span>{item.title}</span>
-                            </h3>
-                            <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 border ${
-                              item.category === '2026-24'
-                                ? 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/25'
-                                : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
-                            }`}>
-                              {item.category === '2026-24'
-                                ? '2026/24'
-                                : item.category === 'genelge'
-                                ? '2024/12 & 2026/15'
-                                : item.category === '6183'
-                                ? '6183 s.K.'
-                                : '5510 s.K.'}
-                            </span>
-                          </div>
-                          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">{item.summary}</p>
-                          <div className="p-3 rounded-xl bg-slate-500/5 font-mono text-[11px] whitespace-pre-line border border-slate-500/10 text-slate-700 dark:text-slate-300 leading-relaxed">
-                            {item.content}
-                          </div>
-                          <div className="flex flex-wrap gap-1 pt-1">
-                            {item.tags.map((tag) => (
-                              <span key={tag} className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium">
-                                #{tag}
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      ))
+                      filteredKnowledge.map((item) => {
+                        const isExampleCard = item.id.includes('ornek');
+                        const isFirstExampleCard = item.id === '2026-24-ikinci-bolum-ornekler';
+                        return (
+                          <React.Fragment key={item.id}>
+                            {isFirstExampleCard && (
+                              <div
+                                id="knowledge-examples-section"
+                                className="mt-6 mb-1 p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-orange-500/10 to-amber-500/15 border-2 border-amber-500/40 flex items-center justify-between gap-3 flex-wrap shadow-xs"
+                              >
+                                <div className="space-y-0.5">
+                                  <div className="text-sm sm:text-base font-black tracking-tight text-amber-900 dark:text-amber-200 flex items-center gap-2">
+                                    <span>📌 2026/24 GENELGESİ — UYGULAMA ÖRNEKLERİ</span>
+                                  </div>
+                                  <p className="text-[11px] font-medium text-amber-800/90 dark:text-amber-300/90">
+                                    Karışıklığı önlemek için tüm senaryolar aşağıda 3 ayrı başlık altında toplanmıştır.
+                                  </p>
+                                </div>
+                                <span className="text-[10px] px-2.5 py-1 rounded-full bg-amber-600 text-white font-extrabold tracking-wide shadow-2xs">
+                                  3 Ayrı Örnek Seti
+                                </span>
+                              </div>
+                            )}
+
+                            <div
+                              id={`knowledge-item-${item.id}`}
+                              className={`p-4 rounded-2xl border space-y-2.5 ${
+                                isExampleCard
+                                  ? 'border-l-4 border-l-amber-500 border-amber-500/30 bg-amber-500/[0.04]'
+                                  : ''
+                              }`}
+                              style={
+                                isExampleCard
+                                  ? undefined
+                                  : { backgroundColor: 'var(--bg-elevated)', borderColor: 'var(--border-primary)' }
+                              }
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <h3
+                                  className={`font-extrabold flex items-center gap-1.5 ${
+                                    isExampleCard
+                                      ? 'text-sm sm:text-[15px] text-amber-900 dark:text-amber-200'
+                                      : 'text-sm text-slate-900 dark:text-slate-100'
+                                  }`}
+                                >
+                                  <span>{item.title}</span>
+                                </h3>
+                                <span
+                                  className={`text-[10px] px-2 py-0.5 rounded-full font-bold shrink-0 border ${
+                                    isExampleCard
+                                      ? 'bg-amber-500/15 text-amber-800 dark:text-amber-200 border-amber-500/35'
+                                      : item.category === '2026-24'
+                                        ? 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/25'
+                                        : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25'
+                                  }`}
+                                >
+                                  {isExampleCard
+                                    ? '2026/24 Örnek'
+                                    : item.category === '2026-24'
+                                      ? '2026/24'
+                                      : item.category === 'genelge'
+                                        ? '2024/12 & 2026/15'
+                                        : item.category === '6183'
+                                          ? '6183 s.K.'
+                                          : '5510 s.K.'}
+                                </span>
+                              </div>
+                              <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">{item.summary}</p>
+                              <div
+                                className={`p-3.5 rounded-xl whitespace-pre-line border leading-relaxed ${
+                                  isExampleCard
+                                    ? 'bg-white/80 dark:bg-slate-900/70 font-sans text-xs border-amber-500/20 text-slate-800 dark:text-slate-200 leading-6'
+                                    : 'bg-slate-500/5 font-mono text-[11px] border-slate-500/10 text-slate-700 dark:text-slate-300'
+                                }`}
+                              >
+                                {item.content}
+                              </div>
+                              <div className="flex flex-wrap gap-1 pt-1">
+                                {item.tags.map((tag) => (
+                                  <span key={tag} className="text-[10px] px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 font-medium">
+                                    #{tag}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          </React.Fragment>
+                        );
+                      })
                     )}
                   </div>
                 </>
