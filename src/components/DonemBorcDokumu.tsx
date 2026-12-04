@@ -91,89 +91,109 @@ export const normalizeDonem = (raw: string): string => {
   return clean;
 };
 
-// SGK Mevzuatı ve Kullanıcı Kuralı: 2026/7 ve 2026/8 dönemleri altı çizili olmayıp kesinlikle İŞVERENDE'dir!
-export const isSonIsverenDonemi = (d: string): boolean => {
-  if (!d) return false;
-  const clean = d.trim().replace(/\s+/g, '');
-  return (
-    clean === '2026/07' ||
-    clean === '2026/7' ||
-    clean === '2026-07' ||
-    clean === '2026.07' ||
-    clean === '2026-7' ||
-    clean === '2026/08' ||
-    clean === '2026/8' ||
-    clean === '2026-08' ||
-    clean === '2026.08' ||
-    clean === '2026-8' ||
-    clean.startsWith('2026/7') ||
-    clean.startsWith('2026/07') ||
-    clean.startsWith('2026/8') ||
-    clean.startsWith('2026/08')
-  );
+const isRedColorValue = (rawColor: string): boolean => {
+  if (!rawColor) return false;
+  const c = rawColor.toLowerCase().trim();
+  if (c === 'red' || c === 'crimson' || c === 'darkred' || c === '#f00' || c === '#ff0000' || c === '#e00' || c === '#c00') {
+    return true;
+  }
+  const hexMatch = c.match(/^#([0-9a-f]{6})$/i);
+  if (hexMatch) {
+    const r = parseInt(hexMatch[1].slice(0, 2), 16);
+    const g = parseInt(hexMatch[1].slice(2, 4), 16);
+    const b = parseInt(hexMatch[1].slice(4, 6), 16);
+    return r >= 150 && g <= 90 && b <= 90;
+  }
+  const rgbMatch = c.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const r = parseInt(rgbMatch[1], 10);
+    const g = parseInt(rgbMatch[2], 10);
+    const b = parseInt(rgbMatch[3], 10);
+    return r >= 150 && g <= 90 && b <= 90;
+  }
+  return false;
 };
 
-// SADECE ve SADECE Prim Aslı (tutar) hücresinde altı çizili link/metin olup olmadığını denetleyen fonksiyon
-export const isPrimAsilCellUnderlined = (cell: Element | null): boolean => {
-  if (!cell) return false;
-
-  // 1. Link etiketi kontrolü: Prim Aslı hücresinde <a> var mı ve içinde sayı var mı?
-  // SGK ve e-Devlet'te icradaki borçların Prim Aslı tutarı doğrudan <a> köprüsüdür!
-  // Çizili olmayanlarda (2026/7 ve 2026/8 gibi) <a> tag'i KESİNLİKLE YOKTUR.
-  const aTag = cell.querySelector('a') || (cell.tagName === 'A' ? cell : null);
-  if (aTag) {
-    const aText = (aTag.textContent || '').trim();
-    if (/\d/.test(aText)) {
-      return true;
-    }
+const isBlueColorValue = (rawColor: string): boolean => {
+  if (!rawColor) return false;
+  const c = rawColor.toLowerCase().trim();
+  if (c === 'blue' || c === 'navy' || c === '#00f' || c === '#0000ff') {
+    return true;
   }
-
-  // 2. <u> veya <ins> etiketi
-  const uTag = cell.querySelector('u, ins') || (cell.tagName === 'U' || cell.tagName === 'INS' ? cell : null);
-  if (uTag) {
-    const uText = (uTag.textContent || '').trim();
-    if (/\d/.test(uText)) {
-      return true;
-    }
+  const rgbMatch = c.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (rgbMatch) {
+    const r = parseInt(rgbMatch[1], 10);
+    const g = parseInt(rgbMatch[2], 10);
+    const b = parseInt(rgbMatch[3], 10);
+    return b >= 140 && r <= 90 && g <= 130;
   }
+  return false;
+};
 
-  // 3. Inline style kontrolü (text-decoration: underline)
+// Hücrede gerçek icra işareti (kırmızı renk ve/veya altı çizili stil) olup olmadığını denetler
+// NOT: SGK sisteminde icrada olmayan borçlar da (ör. 2026/10) mavi <a> linki olarak gösterilir;
+// bu nedenle yalnızca <a> etiketi bulunması tek başına "icrada" sayılmaz!
+export const inspectPrimAsilCell = (
+  cell: Element | null
+): { explicitIcra: boolean; hasBareLink: boolean; hasAnyLink: boolean } => {
+  if (!cell) return { explicitIcra: false, hasBareLink: false, hasAnyLink: false };
+
+  let explicitIcra = false;
+  let hasAnyLink = false;
+  let hasBareLink = false;
+
   const allNodes = [cell, ...Array.from(cell.querySelectorAll('*'))];
   for (const node of allNodes) {
-    const styleAttr = (node.getAttribute('style') || '').toLowerCase();
-    if (
-      (styleAttr.includes('text-decoration: underline') ||
-        styleAttr.includes('text-decoration:underline') ||
-        styleAttr.includes('text-decoration-line: underline') ||
-        styleAttr.includes('text-decoration-line:underline')) &&
-      !styleAttr.includes('text-decoration: none') &&
-      !styleAttr.includes('text-decoration:none')
-    ) {
-      const nodeText = (node.textContent || '').trim();
-      if (/\d/.test(nodeText)) {
-        return true;
-      }
-    }
+    const nodeText = (node.textContent || '').trim();
+    if (!/\d/.test(nodeText)) continue;
 
+    const tag = node.tagName;
+    const styleAttr = (node.getAttribute('style') || '').toLowerCase();
+    const colorAttr = (node.getAttribute('color') || '').toLowerCase();
     const classAttr = (node.getAttribute('class') || '').toLowerCase();
+
+    const hasNoneDecoration = /text-decoration(?:-line)?\s*:\s*none\b/i.test(styleAttr);
+    const hasUnderlineStyle =
+      /text-decoration(?:-line)?\s*:\s*underline\b/i.test(styleAttr) && !hasNoneDecoration;
+
+    const styleColorMatch = styleAttr.match(/(?:^|;)\s*color\s*:\s*([^;]+)/i);
+    const styleColor = styleColorMatch ? styleColorMatch[1] : '';
+    const hasRed = isRedColorValue(colorAttr) || isRedColorValue(styleColor);
+    const hasBlue = isBlueColorValue(colorAttr) || isBlueColorValue(styleColor);
+
+    if ((tag === 'U' || tag === 'INS') && !hasNoneDecoration) {
+      explicitIcra = true;
+    }
+    if (hasUnderlineStyle || hasRed) {
+      explicitIcra = true;
+    }
     if (
       classAttr.includes('underline') ||
       classAttr.includes('alticizili') ||
       classAttr.includes('alti-cizili') ||
-      classAttr.includes('cizili')
+      classAttr.includes('cizili') ||
+      /\bicra\b/.test(classAttr)
     ) {
-      const classText = (node.textContent || '').trim();
-      if (/\d/.test(classText)) {
-        return true;
+      explicitIcra = true;
+    }
+
+    if (tag === 'A') {
+      hasAnyLink = true;
+      if (!hasNoneDecoration && !hasBlue && !explicitIcra) {
+        hasBareLink = true;
       }
     }
   }
 
-  return false;
+  return { explicitIcra, hasBareLink, hasAnyLink };
+};
+
+export const isPrimAsilCellUnderlined = (cell: Element | null): boolean => {
+  return inspectPrimAsilCell(cell).explicitIcra;
 };
 
 // HTML veya DOM yapısını en hassas şekilde analiz eden fonksiyon:
-// SADECE ve SADECE Prim Aslı (tutar) hücresinin altı çizili olup olmadığına bakar!
+// SGK sisteminde kırmızı/altı çizili olan tutarları İCRADA, mavi ve altı çizisiz olanları İŞVERENDE olarak ayırır.
 export const detectPeriodsFromHtml = (
   html: string
 ): {
@@ -195,43 +215,43 @@ export const detectPeriodsFromHtml = (
     // 1. YÖNTEM: Tablo satırlarını (tr) incele
     const trElements = Array.from(doc.querySelectorAll('tr'));
 
-    // Başlık satırını bul ve sütun indekslerini tespit et
     let headerPrimIdx = -1;
-    let headerPeriodIdx = -1;
 
     for (const tr of trElements) {
       const ths = Array.from(tr.children);
       if (ths.some((c) => c.tagName === 'TH')) {
         ths.forEach((th, idx) => {
           const txt = (th.textContent || '').toLowerCase().trim();
-          if (txt.includes('dönem') || txt.includes('donem') || txt.includes('ay')) {
-            headerPeriodIdx = idx;
-          }
           if (
             (txt.includes('prim') && (txt.includes('asıl') || txt.includes('asil') || txt.includes('tutar') || txt.includes('borç'))) ||
             txt === 'prim aslı' ||
             txt === 'prim tutarı' ||
             txt === 'prim'
           ) {
-            headerPrimIdx = idx;
+            if (headerPrimIdx === -1) headerPrimIdx = idx;
           }
         });
         if (headerPrimIdx !== -1) break;
       }
     }
 
+    interface ParsedHtmlRow {
+      normKey: string;
+      unpaddedKey: string;
+      explicitIcra: boolean;
+      hasBareLink: boolean;
+      hasAnyLink: boolean;
+    }
+    const parsedHtmlRows: ParsedHtmlRow[] = [];
+
     trElements.forEach((tr) => {
-      // Dış sarmalayıcı (wrapper) satırları atla; yalnızca gerçek veri satırlarını incele
       if (tr.querySelector('table')) return;
 
-      // YALNIZCA doğrudan çocuk hücreler (td veya th)!
-      // querySelectorAll KESİNLİKLE KULLANILMAZ (çünkü hücre içi div'ler sütun indeksini bozar)
       const directCells = Array.from(tr.children).filter(
         (c) => c.tagName === 'TD' || c.tagName === 'TH'
       );
       if (directCells.length < 3) return;
 
-      // Dönem hücresini bul
       let matchedPeriod = '';
       let periodColIdx = -1;
 
@@ -261,12 +281,10 @@ export const detectPeriodsFromHtml = (
 
       if (!matchedPeriod || periodColIdx === -1) return;
 
-      // Prim Aslı hücresini bul:
       let primCell: Element | null = null;
       if (headerPrimIdx > -1 && headerPrimIdx < directCells.length && headerPrimIdx > periodColIdx) {
         primCell = directCells[headerPrimIdx];
       } else {
-        // periodColIdx'ten SONRA gelen ve para formatında olan ilk hücre
         for (let j = periodColIdx + 1; j < directCells.length; j++) {
           const txt = (directCells[j].textContent || '').trim();
           if (/\d+[\.,]\d{2}/.test(txt) || /(?:TL|₺)/i.test(txt)) {
@@ -276,12 +294,10 @@ export const detectPeriodsFromHtml = (
         }
       }
 
-      // Gerçek para tutarı içermeyen filtre/başlık satırlarını (ör. "2014/10 Devam") atla
       if (!primCell) return;
       const primCellTxt = (primCell.textContent || '').trim();
       if (!/\d+[\.,]\d{2}/.test(primCellTxt)) return;
 
-      // Satırdaki tüm parasal değerlerin toplamı 0 ise boş/hayalet satırdır; atla
       const rowHasPositiveAmount = directCells.slice(periodColIdx + 1).some((c) => {
         const t = (c.textContent || '').replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.');
         const num = parseFloat(t);
@@ -289,30 +305,68 @@ export const detectPeriodsFromHtml = (
       });
       if (!rowHasPositiveAmount) return;
 
-      // SADECE ve SADECE Prim Aslı (tutar) hücresi altı çizili/link mi?
-      const isUnderlined = isPrimAsilCellUnderlined(primCell);
+      // Prim hücresini ve satırdaki diğer borç aslı (TL'li / pozitif) hücrelerini kontrol et
+      const primInspect = inspectPrimAsilCell(primCell);
+      let explicitIcra = primInspect.explicitIcra;
+      if (!explicitIcra) {
+        for (let j = periodColIdx + 1; j < directCells.length; j++) {
+          const cell = directCells[j];
+          if (cell === primCell) continue;
+          const txt = (cell.textContent || '').trim();
+          if (!/(?:TL|₺)/i.test(txt)) continue;
+          const val = parseFloat(txt.replace(/[^\d,.-]/g, '').replace(/\./g, '').replace(',', '.'));
+          if (!isNaN(val) && val > 0 && inspectPrimAsilCell(cell).explicitIcra) {
+            explicitIcra = true;
+            break;
+          }
+        }
+      }
 
       const normKey = matchedPeriod;
       const unpaddedKey = matchedPeriod.replace(/\/0(\d)$/, '/$1');
-
-      if (isSonIsverenDonemi(normKey) || isSonIsverenDonemi(unpaddedKey)) {
-        isverenSet.add(normKey);
-        isverenSet.add(unpaddedKey);
-        icraSet.delete(normKey);
-        icraSet.delete(unpaddedKey);
-      } else if (isUnderlined) {
-        icraSet.add(normKey);
-        icraSet.add(unpaddedKey);
-        isverenSet.delete(normKey);
-        isverenSet.delete(unpaddedKey);
-      } else if (!icraSet.has(normKey) && !icraSet.has(unpaddedKey)) {
-        isverenSet.add(normKey);
-        isverenSet.add(unpaddedKey);
-      }
+      parsedHtmlRows.push({
+        normKey,
+        unpaddedKey,
+        explicitIcra,
+        hasBareLink: primInspect.hasBareLink,
+        hasAnyLink: primInspect.hasAnyLink,
+      });
     });
 
+    if (parsedHtmlRows.length > 0) {
+      const anyExplicit = parsedHtmlRows.some((r) => r.explicitIcra);
+      const anyBareLink = parsedHtmlRows.some((r) => r.hasBareLink);
+      const allHaveLink = parsedHtmlRows.every((r) => r.hasAnyLink);
+
+      if (anyExplicit) {
+        parsedHtmlRows.forEach((r) => {
+          if (r.explicitIcra) {
+            icraSet.add(r.normKey);
+            icraSet.add(r.unpaddedKey);
+            isverenSet.delete(r.normKey);
+            isverenSet.delete(r.unpaddedKey);
+          } else if (!icraSet.has(r.normKey)) {
+            isverenSet.add(r.normKey);
+            isverenSet.add(r.unpaddedKey);
+          }
+        });
+      } else if (anyBareLink && !allHaveLink) {
+        parsedHtmlRows.forEach((r) => {
+          if (r.hasBareLink) {
+            icraSet.add(r.normKey);
+            icraSet.add(r.unpaddedKey);
+          } else {
+            isverenSet.add(r.normKey);
+            isverenSet.add(r.unpaddedKey);
+          }
+        });
+      }
+      // Aksi halde (hiçbir satırda kırmızı/altı çizili yoksa ve tüm satırlar düz link veya düz metinse),
+      // icraSet / isverenSet boş bırakılır ve alt kademede "İCRADA TOPLAM ... BORÇ ASLI" kontrolü devreye girer.
+    }
+
     // 2. YÖNTEM: Eğer hiçbir tr eşleşmesi bulunamadıysa (serbest metin veya metin blokları)
-    if (icraSet.size === 0 && isverenSet.size === 0) {
+    if (icraSet.size === 0 && isverenSet.size === 0 && parsedHtmlRows.length === 0) {
       const rawHtml = doc.body ? doc.body.innerHTML : html;
       const periodRegex = /\b(19\d{2}|20\d{2})[\/\-.](0?[1-9]|1[0-2])\b/g;
       let match: RegExpExecArray | null;
@@ -328,20 +382,15 @@ export const detectPeriodsFromHtml = (
           const nextPeriodMatch = snippet.search(/\b(19\d{2}|20\d{2})[\/\-.](0?[1-9]|1[0-2])\b/);
           const rowSnippet = nextPeriodMatch > 0 ? snippet.substring(0, nextPeriodMatch) : snippet;
 
-          // Bu dönemden SONRA gelen ilk tutar sayısı (Prim Aslı) altı çizili mi?
-          const hasUnderlineInAmount =
-            /<a\s[^>]*>[^<]*\d+[\.,]\d{2}[^<]*<\/a>/i.test(rowSnippet) ||
+          const hasUnderlineOrRedInAmount =
             /<u\b[^>]*>[^<]*\d+[\.,]\d{2}[^<]*<\/u>/i.test(rowSnippet) ||
             /<ins\b[^>]*>[^<]*\d+[\.,]\d{2}[^<]*<\/ins>/i.test(rowSnippet) ||
-            /style="[^"]*text-decoration:\s*underline[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet) ||
+            /style="[^"]*text-decoration(?:-line)?:\s*underline[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet) ||
+            /style="[^"]*color:\s*(?:red|crimson|#f00|#ff0000|rgb\(\s*(?:1[5-9]\d|2\d\d))[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet) ||
+            /<font[^>]*color=["']?(?:red|#f00|#ff0000)[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet) ||
             /class="[^"]*(?:underline|alticizili|cizili)[^"]*"[^>]*>[^<]*\d+[\.,]\d{2}/i.test(rowSnippet);
 
-          if (isSonIsverenDonemi(normKey) || isSonIsverenDonemi(unpaddedKey)) {
-            isverenSet.add(normKey);
-            isverenSet.add(unpaddedKey);
-            icraSet.delete(normKey);
-            icraSet.delete(unpaddedKey);
-          } else if (hasUnderlineInAmount) {
+          if (hasUnderlineOrRedInAmount) {
             icraSet.add(normKey);
             icraSet.add(unpaddedKey);
           } else {
@@ -351,19 +400,13 @@ export const detectPeriodsFromHtml = (
         }
       }
     }
-
-    // Kesin temizlik: 2026/7 ve 2026/8 kesinlikle İŞVERENDE setinde olmalı, icraSet'te olamaz!
-    ['2026/07', '2026/7', '2026-07', '2026-7', '2026/08', '2026/8', '2026-08', '2026-8'].forEach((d) => {
-      icraSet.delete(d);
-      isverenSet.add(d);
-    });
   } catch (err) {
     console.error('Hassas HTML inceleme hatası:', err);
   }
 
   const icraCount = Math.floor(icraSet.size / 2) || icraSet.size;
   const isverenCount = Math.floor(isverenSet.size / 2) || isverenSet.size;
-  const summary = `Hassas HTML Taraması: ${icraCount} dönem altı çizili (İCRADA), ${isverenCount} dönem altı çizili olmayan (İŞVERENDE) bulundu.`;
+  const summary = `Hassas HTML Taraması: ${icraCount} dönem kırmızı/altı çizili (İCRADA), ${isverenCount} dönem altı çizili olmayan (İŞVERENDE) bulundu.`;
 
   return { icraSet, isverenSet, summary };
 };
@@ -461,7 +504,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
               val = lines[i + 1].trim();
             }
             const clean = val.replace(/sicilno\s*kopyala/gi, '').trim();
-            item.sicilNo = clean.replace(/[^0-9]/g, '').substring(0, 26);
+            item.sicilNo = clean.replace(/[^0-9]/g, '').substring(0, 29);
           } else if (
             lower.startsWith('ünvan') ||
             lower.startsWith('unvan') ||
@@ -554,8 +597,13 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
           }
         }
 
+        // SGK dökümünde "İCRADA TOPLAM X TL BORÇ ASLI VAR." satırı varsa düz metin yedek eşlemesi için tutarı oku
+        const reportedIcraMatch = block.match(/İCRADA\s+TOPLAM\s+([\d.,]+)\s*(?:TL|₺)?\s*BORÇ\s+ASLI/i);
+        const reportedIcraAsilTotal = reportedIcraMatch
+          ? parseFloat(reportedIcraMatch[1].replace(/\./g, '').replace(',', '.')) || 0
+          : 0;
+
         // Kronolojik olarak sırala ve dönemleri hassas şekilde sınıflandır
-        // En güncel aylar (özellikle 2026/7, 2026/8 gibi son 1-2 ay) SGK mevzuatı gereği henüz icraya devredilmemiştir (işverendedir)
         const parseNum = (v: string) => {
           if (!v) return 0;
           const p = v.replace(/[^0-9.,-]/g, '');
@@ -564,50 +612,71 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
           return isNaN(num) ? 0 : num;
         };
 
-        // Listedeki tüm dönemleri sıralı incele
-        const sortedDonemList = Array.from(new Set(parsedRows.map((r) => r.donem))).sort();
-        const maxDonem = sortedDonemList[sortedDonemList.length - 1] || '';
+        // Eskiden yeniye sırala (İCRADA TOPLAM eşlemesi için kronolojik sıra gerekir)
+        const sortedRows = [...parsedRows].sort((a, b) => a.donem.localeCompare(b.donem));
+        const sortedDonemList = Array.from(new Set(sortedRows.map((r) => r.donem)));
+        const hasAnyHtmlForBlock = sortedRows.some(
+          (r) =>
+            (detectedIcra && (detectedIcra.has(r.donem) || detectedIcra.has(r.unpadded))) ||
+            (detectedNotIcra && (detectedNotIcra.has(r.donem) || detectedNotIcra.has(r.unpadded)))
+        );
+
+        // Düz metinde "İCRADA TOPLAM X TL BORÇ ASLI VAR" varsa ve HTML bilgisi yoksa, eskiden yeniye tutarı eşleştir
+        const plainTextIcraSet = new Set<string>();
+        if (!hasAnyHtmlForBlock && reportedIcraAsilTotal > 0) {
+          let runningAsil = 0;
+          for (const row of sortedRows) {
+            const rPrimAsil = parseNum(row.vals[0]);
+            const rToplamAsil = parseNum(row.vals[16]) || rPrimAsil;
+            const rPrimGZ = parseNum(row.vals[1]);
+            const rToplamGZ = parseNum(row.vals[17]);
+            const rIsCari = (rToplamAsil > 0 || rPrimAsil > 0) && rToplamGZ === 0 && rPrimGZ === 0;
+            if (rIsCari) continue;
+            if (runningAsil + rToplamAsil <= reportedIcraAsilTotal + 0.05) {
+              plainTextIcraSet.add(row.donem);
+              runningAsil += rToplamAsil;
+            }
+          }
+        }
 
         parsedRows.forEach(({ donem, unpadded, line, vals }) => {
           const primAsil = parseNum(vals[0]);
           const primGZ = parseNum(vals[1]);
-          const toplamAsil = parseNum(vals[16]);
+          const toplamAsil = parseNum(vals[16]) || primAsil;
           const toplamGZ = parseNum(vals[17]);
 
           // 1. Cari Dönem: Asıl borcu olup gecikme zammı 0 olan en son dönem
-          const isCariDonem = (toplamAsil > 0 || primAsil > 0) && (toplamGZ === 0 && primGZ === 0);
+          const isCariDonem = (toplamAsil > 0 || primAsil > 0) && toplamGZ === 0 && primGZ === 0;
 
           let isIcra = false;
 
           if (isCariDonem) {
             isIcra = false;
-          } else if (isSonIsverenDonemi(donem) || isSonIsverenDonemi(unpadded)) {
-            // SGK Mevzuatı ve Kullanıcı Kuralı: 2026/7 ve 2026/8 altı çizili olmayıp KESİNLİKLE İŞVERENDE'dir!
-            isIcra = false;
           } else if (
             detectedIcra &&
             (detectedIcra.has(donem) || detectedIcra.has(unpadded))
           ) {
-            // HTML incelemesinde Prim Aslı altı çizili link olarak tespit edildi -> İCRADA
+            // HTML incelemesinde kırmızı/altı çizili olarak tespit edildi -> İCRADA
             isIcra = true;
           } else if (
             detectedNotIcra &&
             (detectedNotIcra.has(donem) || detectedNotIcra.has(unpadded))
           ) {
-            // HTML incelemesinde Prim Aslı altı çizili OLMADIĞI görüldü -> KESİNLİKLE İŞVERENDE
+            // HTML incelemesinde altı çizili ve kırmızı OLMADIĞI görüldü -> KESİNLİKLE İŞVERENDE
             isIcra = false;
-          } else if (
-            sortedDonemList.length >= 2 &&
-            (donem === sortedDonemList[sortedDonemList.length - 1] ||
-             donem === sortedDonemList[sortedDonemList.length - 2]) &&
-            (toplamGZ < 150 || donem >= '2026/06')
-          ) {
-            // Dökümün en son 1-2 ayı yasal tebligat süresi nedeniyle henüz icraya devredilmemiş işveren aylarıdır
-            isIcra = false;
+          } else if (!hasAnyHtmlForBlock && reportedIcraAsilTotal > 0) {
+            isIcra = plainTextIcraSet.has(donem);
           } else if (/\b(?:işveren|isveren|işverende|isverende)\b|\[işveren\]/i.test(line)) {
             isIcra = false;
           } else if (/\b(?:icra|i̇cra|haciz|hacizli)\b|<u>|<ins>|\[icra\]/i.test(line)) {
             isIcra = true;
+          } else if (
+            sortedDonemList.length >= 2 &&
+            donem === sortedDonemList[sortedDonemList.length - 1] &&
+            toplamGZ < 35
+          ) {
+            // Düz metin yapıştırmada HTML yoksa yalnızca en son ay (çok düşük GZ'li) işverende kabul edilir
+            isIcra = false;
           } else {
             // Geçmiş dönem gecikme zamlı borçlar icrada
             isIcra = true;
@@ -648,7 +717,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
         if (!item.sicilNo) {
           const sicilMatch = block.match(/(?:[1-4]\s+\d{4}\s+\d{2}\s+\d{2}\s+\d{6,8}\s+\d{3}\s+[\d-]{5}\s+\d{3}\s+\d{3}|\b\d{24,29}\b)/);
           if (sicilMatch) {
-            item.sicilNo = sicilMatch[0].replace(/[^0-9]/g, '').substring(0, 26);
+            item.sicilNo = sicilMatch[0].replace(/[^0-9]/g, '').substring(0, 29);
           }
         }
 
@@ -776,8 +845,8 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
     setRawText(targetText);
 
     // En hassas HTML incelemesi yap:
-    // SADECE Prim Aslı altı çizili olanlar -> icraSet
-    // Prim Aslı altı çizili olmayanlar (2026/7 ve 2026/8 gibi) -> isverenSet
+    // Kırmızı ve altı çizili olanlar -> icraSet
+    // Altı çizili ve kırmızı olmayanlar -> isverenSet
     const { icraSet, isverenSet } = detectPeriodsFromHtml(html);
     detectedIcraSetRef.current = icraSet;
     detectedIsverenSetRef.current = isverenSet;
@@ -975,7 +1044,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
             <div className="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/50 text-[11px] text-indigo-950 dark:text-indigo-200 leading-relaxed">
               <FileText className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
               <div>
-                <strong>📋 Otomatik Hassas Ayrıştırma:</strong> e-Devlet veya SGK sisteminden kopyaladığınız metni buraya yapıştırdığınızda sistem hiçbir ek işlem yapmanıza gerek kalmadan dökümü analiz eder; prim aslı altı çizili olanları <strong><u>İCRADA</u></strong>, altı çizili olmayanları (2026/7 ve 2026/8 gibi henüz icraya gitmemiş son ayları) otomatik olarak <strong>İŞVERENDE</strong> olarak tanır.
+                <strong>📋 Otomatik Hassas Ayrıştırma:</strong> e-Devlet veya SGK sisteminden kopyaladığınız metni buraya yapıştırdığınızda sistem hiçbir ek işlem yapmanıza gerek kalmadan dökümü analiz eder; kırmızı renkli / altı çizili olanları <strong><u>İCRADA</u></strong>, altı çizili olmayan mavi tutarları otomatik olarak <strong>İŞVERENDE</strong> olarak tanır.
               </div>
             </div>
 
@@ -1232,10 +1301,10 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
                     <div className="text-xs font-black text-slate-900 dark:text-slate-100 flex items-center gap-2 flex-wrap">
                       <span>Aylık Dönem Detayları ({wp.aylar.length} Ay)</span>
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300 font-bold border border-red-300 dark:border-red-800">
-                        {icraCount} İCRADA (Altı Çizili)
+                        {icraCount} İCRADA (Asıl: {formatTL(wp.aylar.filter((m) => m.isIcra).reduce((s, m) => s + m.toplamAsil, 0))} ₺)
                       </span>
                       <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-200 font-bold border border-amber-300 dark:border-amber-700">
-                        {isverenCount} İŞVERENDE (Altı Çizili Olmayan)
+                        {isverenCount} İŞVERENDE (Asıl: {formatTL(wp.aylar.filter((m) => !m.isIcra && !m.isCariDonem).reduce((s, m) => s + m.toplamAsil, 0))} ₺)
                       </span>
                       {cariCount > 0 && (
                         <span className="text-[10px] px-2 py-0.5 rounded-full bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 font-bold border border-blue-200 dark:border-blue-800">
@@ -1244,7 +1313,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
                       )}
                     </div>
                     <p className="text-[11px] text-slate-500 font-medium">
-                      Prim aslı altı çizili olanlar <strong><u>İCRADA</u></strong>, altı çizili olmayanlar (özellikle 2026/7 ve 2026/8 gibi son aylar) <strong>İŞVERENDE</strong> olarak listelenmiştir.
+                      SGK dökümünde kırmızı renkli ve altı çizili olan dönemler <strong><u>İCRADA</u></strong>, altı çizili olmayan mavi tutarlar <strong>İŞVERENDE</strong> olarak listelenmiştir.
                     </p>
                   </div>
                 </div>
