@@ -890,8 +890,9 @@ export default function App() {
                           ? 'bg-teal-600 text-white'
                           : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
                       }`}
+                      title="İsteğe bağlı olarak borcun %10'u kadar peşinat uygular"
                     >
-                      Asgari %10
+                      İsteğe Bağlı %10
                     </button>
                   </div>
                 </div>
@@ -905,7 +906,7 @@ export default function App() {
                       if (num >= 0) setPesinatInput(formatTL(num));
                     }}
                     className={`form-control-custom pr-9 font-bold text-amber-700 dark:text-amber-400 ${
-                      currentBorc > 0 && parseTL(pesinatInput) < currentBorc * 0.1 - 0.05
+                      currentBorc > 0 && parseTL(pesinatInput) < Math.round((currentBorc / (taksitSayisi || 1)) * 100) / 100 - 0.05
                         ? 'border-amber-500 ring-1 ring-amber-500/40'
                         : ''
                     }`}
@@ -915,14 +916,14 @@ export default function App() {
                 </div>
                 <div className="flex items-center justify-between text-[11px] text-slate-500 px-1 gap-2">
                   <span>
-                    {currentBorc > 0 && parseTL(pesinatInput) < currentBorc * 0.1 - 0.05 ? (
+                    {currentBorc > 0 && parseTL(pesinatInput) < Math.round((currentBorc / (taksitSayisi || 1)) * 100) / 100 - 0.05 ? (
                       <span className="text-amber-600 dark:text-amber-400 font-bold">
-                        ⚠️ 6183/48 asgari %10 ({formatTL(currentBorc * 0.1)} ₺) altında!
+                        ℹ️ Eşit ilk taksit (1/{taksitSayisi}): {formatTL(Math.round((currentBorc / (taksitSayisi || 1)) * 100) / 100)} ₺
                       </span>
                     ) : genelgeModu === '2026-24' ? (
-                      <span>İlk taksitin tamamı en geç <strong>01.02.2027</strong>&apos;ye kadar ödenmelidir.</span>
+                      <span>1/{taksitSayisi} eşit ilk taksit otomatik hesaplanır; son ödeme: <strong>01.02.2027</strong>.</span>
                     ) : (
-                      <span>Taksit sayısı ({taksitSayisi} ay) girilince ilk taksit / peşinat otomatik güncellenir.</span>
+                      <span>Taksit sayısı ({taksitSayisi} ay) girilince 1/{taksitSayisi} ilk taksit otomatik güncellenir.</span>
                     )}
                   </span>
                   <span className="font-bold text-slate-700 dark:text-slate-300 shrink-0">

@@ -958,14 +958,12 @@ export function extractFinancialValues(text: string): {
     taksit = 36;
   }
 
-  // SGK 6183/48 Mevzuatı Gereği:
-  // İlk taksit (peşinat) tutarı toplam borcun en az %10'u olmak zorundadır!
-  if (borc) {
-    const minPesinat = Math.round(borc * 0.1 * 100) / 100;
-    if (!pesinat || pesinat < minPesinat) {
-      pesinat = minPesinat;
-      isPesinatAutoCalculated = true;
-    }
+  // SGK 2026/7 ve 2026/24 Genelgeleri Gereği:
+  // %10 peşinat şartı kaldırılmıştır; ilk taksit (peşinat) borcun taksit sayısına bölünmesiyle (1/taksit) belirlenir.
+  if (borc && !pesinat) {
+    const activeTaksit = taksit || 36;
+    pesinat = Math.round((borc / activeTaksit) * 100) / 100;
+    isPesinatAutoCalculated = true;
   }
 
   // Kullanıcı kesin kuralı: Formda tarihler daima günün resmi işlem tarihi olmalıdır

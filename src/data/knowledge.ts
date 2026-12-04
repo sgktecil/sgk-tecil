@@ -232,7 +232,7 @@ Borçlunun mali durumunun taksitleri eşit miktarlarda ödemeye elverişli olmam
 Amme borçlusunun borcunu defaten ödemesi halinde "çok zor duruma" düşecek olması gerekir.
 
 2. Peşinat Yükümlülüğü:
-Tecil başvurusunda toplam borcun en az 1/10'u (yüzde onu) veya ilk taksit tutarı peşinat olarak tahsil edilir.
+SGK'nın 2026/7 sayılı Genelgesi ile %10 zorunlu peşinat şartı kaldırılmıştır; talep edilen taksit sayısına göre hesaplanan eşit ilk taksit tutarı (1/vade) peşinat olarak defaten tahsil edilir (borçlu dilerse daha yüksek peşinat ödeyebilir).
 
 3. Tecil Faizi:
 Tahsilat Genel Tebliği (Seri: B Sıra No: 21) ve 2026/24 Genelgesi ile 03/12/2026 tarihinden itibaren yıllık %18 (önceki dönemler: %29 / %39 / %48) basit gün faizi uygulanır.

@@ -870,23 +870,26 @@ export const TaksitFormuModal: React.FC<TaksitFormuModalProps> = ({
     // Tarih daima güncel işlem tarihi (işin yapıldığı tarih) olmalı:
     setCustomTarih(getIslemTarihi());
 
-    // Peşinat boşsa veya asgari %10'un altındaysa SGK mevzuatı %10'unu hesapla:
+    // Peşinat boşsa taksit sayısına göre eşit ilk taksit (1/taksit) hesapla (2026/7 Genelgesi ile %10 şartı kaldırılmıştır):
     const numBorc = parseTL(customBorc);
     const numPesinat = parseTL(customPesinat);
-    const minPesinat = Math.round(numBorc * 0.1 * 100) / 100;
-    if (numBorc > 0 && (numPesinat <= 0 || numPesinat < minPesinat)) {
-      setCustomPesinat(formatTL(minPesinat));
+    const numTaksit = parseInt(customTaksit || '36', 10) || taksitSayisi || 36;
+    const equalFirstInstallment = Math.round((numBorc / numTaksit) * 100) / 100;
+    if (numBorc > 0 && numPesinat <= 0) {
+      setCustomPesinat(formatTL(equalFirstInstallment));
     }
 
     setBorclu(updated);
   };
 
-  // Hızlı Aksiyon: Borcun %10'u Asgari Peşinatı Hesapla
+  // Hızlı Aksiyon: İsteğe Bağlı Borcun %10'u Kadar Peşinat Hesapla
   const applyMinimumPesinat = () => {
     const numBorc = parseTL(customBorc);
     if (numBorc > 0) {
       const minP = Math.round(numBorc * 0.1 * 100) / 100;
       setCustomPesinat(formatTL(minP));
+      setPesinatMode('yuzdeOn');
+      onPesinatModeChange?.('yuzdeOn');
       onPesinatChange?.(minP);
     }
   };
@@ -1546,10 +1549,10 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                   type="button"
                   onClick={applyMinimumPesinat}
                   className="px-2.5 py-1.5 rounded-lg border border-amber-500/50 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
-                  title="SGK 6183/48 mevzuatı uyarınca borcun %10'u asgari peşinatı hesaplar"
+                  title="İsteğe bağlı olarak borcun %10'unu peşinat olarak uygular"
                 >
                   <Coins className="w-3 h-3 text-amber-600" />
-                  <span>%10 Peşinat</span>
+                  <span>%10 (İsteğe Bağlı)</span>
                 </button>
                 <button
                   type="button"
@@ -1680,7 +1683,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                             ? 'bg-amber-600 text-white shadow-xs'
                             : 'bg-amber-500/10 text-amber-700 dark:text-amber-300 hover:bg-amber-500/20'
                         }`}
-                        title="Borcun %10'u asgari peşinata eşitle"
+                        title="İsteğe bağlı olarak borcun %10'una eşitle"
                       >
                         %10
                       </button>
@@ -1701,7 +1704,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                       'text-blue-600 dark:text-blue-400 font-bold'
                     }>
                       {pesinatMode === 'taksiteGore' ? `⚡ Otomatik (1/${customTaksit} Taksit)` :
-                       pesinatMode === 'yuzdeOn' ? '⚡ %10 Asgari' :
+                       pesinatMode === 'yuzdeOn' ? '✍️ %10 (İsteğe Bağlı)' :
                        '✍️ Manuel Giriş'}
                     </span>
                     <span className="text-slate-500 font-mono">
@@ -1794,17 +1797,28 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
 
                   {/* Peşinat & 2026/24 Genelge Uygunluk Durumu */}
                   <div className="flex items-center gap-1.5 flex-wrap">
-                    {parseTL(customPesinat) >= (parseTL(customBorc) * 0.10 - 0.05) ? (
-                      <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[10.5px] font-bold shadow-xs">
-                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>Asgari %10 Şartı Sağlandı</span>
-                      </div>
-                    ) : (
-                      <div className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[10.5px] font-bold shadow-xs" title="6183/48 uyarınca peşinat en az borcun %10'u olmalıdır">
-                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
-                        <span>Asgari %10'un Altında ({formatTL(parseTL(customBorc) * 0.10)} ₺ olmalı)</span>
-                      </div>
-                    )}
+                    {(() => {
+                      const activeVade = parseInt(customTaksit || '0', 10) || taksitSayisi || 1;
+                      const activeBorc = parseTL(customBorc);
+                      const esitIlkTaksit = Math.round((activeBorc / activeVade) * 100) / 100;
+                      return parseTL(customPesinat) >= esitIlkTaksit - 0.05 ? (
+                        <div
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-[10.5px] font-bold shadow-xs"
+                          title="Eşit ilk taksit tutarı (1/vade) esas alınır"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                          <span>İlk Taksit (1/{activeVade}) Uygun</span>
+                        </div>
+                      ) : (
+                        <div
+                          className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-[10.5px] font-bold shadow-xs"
+                          title="Eşit ilk taksit tutarı (1/vade) esas alınır"
+                        >
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                          <span>1/{activeVade} Eşit Taksit ({formatTL(esitIlkTaksit)} ₺) Altında</span>
+                        </div>
+                      );
+                    })()}
                     {genelgeModu === '2026-24' && (
                       <>
                         {(parseInt(customTaksit || '0', 10) || taksitSayisi) <= 48 ? (
