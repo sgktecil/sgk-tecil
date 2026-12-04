@@ -4,7 +4,7 @@ import { ToolsDrawer } from './components/ToolsDrawer';
 import { TaksitTablosu } from './components/TaksitTablosu';
 import { VadeKarsilastirma } from './components/VadeKarsilastirma';
 import { TaksitFormuModal } from './components/TaksitFormuModal';
-import { DonemBorcDokumu } from './components/DonemBorcDokumu';
+import { DonemBorcDokumu, BorcTuruDagilimi } from './components/DonemBorcDokumu';
 import { MuvafakatnameModal } from './components/MuvafakatnameModal';
 import { SiteStatusModal } from './components/SiteStatusModal';
 import { AnalyticsModal } from './components/AnalyticsModal';
@@ -220,6 +220,7 @@ export default function App() {
   // Peşinat modu: 'taksiteGore' (Borç / Taksit Sayısı) | 'yuzdeOn' (Borç * 0.10) | 'manuel'
   const [pesinatMode, setPesinatMode] = useState<'taksiteGore' | 'yuzdeOn' | 'manuel'>('taksiteGore');
   const [pesinatInput, setPesinatInput] = useState('');
+  const [borcTuruDagilimi, setBorcTuruDagilimi] = useState<BorcTuruDagilimi | null>(null);
 
   // Accordion toggles
   const [likiditeOpen, setLikiditeOpen] = useState(false);
@@ -319,6 +320,7 @@ export default function App() {
 
   const handleBorcChange = (val: string) => {
     setBorcInput(val);
+    setBorcTuruDagilimi(null);
   };
 
   const handleBorcBlur = () => {
@@ -416,6 +418,7 @@ export default function App() {
   const handleBorcChangeFromModal = (newBorc: number, newPesinat?: number) => {
     if (isNaN(newBorc) || newBorc <= 0) return;
     setBorcInput(formatTL(newBorc));
+    setBorcTuruDagilimi(null);
     const pesinatVal = newPesinat !== undefined ? newPesinat : Math.round((newBorc / taksitSayisi) * 100) / 100;
     setPesinatInput(formatTL(pesinatVal));
     const faiz = parseFaizOrani(faizOraniInput);
@@ -480,17 +483,23 @@ export default function App() {
     unvan?: string,
     sicilNo?: string,
     adres?: string,
-    sgm?: string
+    sgm?: string,
+    dagilim?: BorcTuruDagilimi
   ) => {
     if (amount > 0) {
       const formatted = formatTL(amount);
       setBorcInput(formatted);
+      setBorcTuruDagilimi(dagilim || null);
       const autoPesinat = Math.round((amount / taksitSayisi) * 100) / 100;
       setPesinatInput(formatTL(autoPesinat));
       const faiz = parseFaizOrani(faizOraniInput);
       const res = calculate6183(amount, taksitSayisi, autoPesinat, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
       setHesapSonucu(res);
-      showToast(`SGK dökümündeki tutar (${formatted} ₺) aktarıldı. İlk taksit (${formatTL(autoPesinat)} ₺) tecil planına yansıtıldı.`);
+      const turBilgisi =
+        dagilim && dagilim.maxTurTutar > 0 && Math.abs(amount - dagilim.maxTurTutar) > 1
+          ? ` (En yüksek borç türü — ${dagilim.maxTurAdi}: ${formatTL(dagilim.maxTurTutar)} ₺)`
+          : '';
+      showToast(`SGK dökümündeki tutar (${formatted} ₺${turBilgisi}) aktarıldı. İlk taksit (${formatTL(autoPesinat)} ₺) tecil planına yansıtıldı.`);
     }
 
     if (unvan || sicilNo || adres || sgm) {
@@ -525,11 +534,16 @@ export default function App() {
 
   // Dinamik Teminat ve Yetki Hesaplamaları
   const currentBorc = parseTL(borcInput);
+  const hasCokluBorcTuru =
+    Boolean(borcTuruDagilimi && borcTuruDagilimi.maxTurTutar > 0 && Math.abs(currentBorc - borcTuruDagilimi.maxTurTutar) > 1);
+  // 900.000 TL belge sınırı ve 2026/24 yetki tutarları borç türü bazında (Prim+GZ, İPC+GZ, İşsizlik+GZ ayrı ayrı) ölçülür
+  const zorDurumEsasBorc =
+    borcTuruDagilimi && borcTuruDagilimi.maxTurTutar > 0 ? borcTuruDagilimi.maxTurTutar : currentBorc;
   const currentTeminatLimit = parseTL(teminatLimitiInput);
   const currentTeminatGerekli = currentBorc > currentTeminatLimit;
   const currentAsanKisim = Math.max(0, currentBorc - currentTeminatLimit);
   const currentGerekenTeminat = currentTeminatGerekli ? currentAsanKisim / 2 : 0;
-  const currentYetki = getYetkiBilgisi(currentBorc, genelgeModu, ilYetkiGrubu);
+  const currentYetki = getYetkiBilgisi(zorDurumEsasBorc, genelgeModu, ilYetkiGrubu);
   const isAfter202624Deadline = genelgeModu === '2026-24' && Boolean(pesinatTarihi) && pesinatTarihi > '2027-02-01';
 
   // Bilanço likidite
@@ -1015,13 +1029,29 @@ export default function App() {
                       <FileCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
                       <span>1. Zor Durum Tespit Belgesi:</span>
                     </div>
-                    {currentBorc > 900000 ? (
+                    {zorDurumEsasBorc > 900000 ? (
                       <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-normal">
-                        Toplam borç <strong>{formatTL(currentBorc)} ₺</strong> (900.000 TL üzeri) olduğundan, 4/1-a işverenlerde <strong>SMMM veya YMM onaylı Çok Zor Durum Raporu (Ek-1/a)</strong> alınması zorunludur <em>(4/1-b'de Mali Durum Bildirim Formu kullanılır)</em>.
+                        {hasCokluBorcTuru && borcTuruDagilimi ? (
+                          <>
+                            En yüksek borç türü (<strong>{borcTuruDagilimi.maxTurAdi}: {formatTL(zorDurumEsasBorc)} ₺</strong>) 900.000 TL üzerinde olduğundan, 4/1-a işverenlerde <strong>SMMM veya YMM onaylı Çok Zor Durum Raporu (Ek-1/a)</strong> alınması zorunludur <em>(4/1-b'de Mali Durum Bildirim Formu kullanılır)</em>.
+                          </>
+                        ) : (
+                          <>
+                            Toplam borç <strong>{formatTL(zorDurumEsasBorc)} ₺</strong> (900.000 TL üzeri) olduğundan, 4/1-a işverenlerde <strong>SMMM veya YMM onaylı Çok Zor Durum Raporu (Ek-1/a)</strong> alınması zorunludur <em>(4/1-b'de Mali Durum Bildirim Formu kullanılır)</em>.
+                          </>
+                        )}
                       </div>
                     ) : (
                       <div className="text-[11px] text-slate-700 dark:text-slate-300 leading-normal">
-                        Toplam borç <strong>{formatTL(currentBorc)} ₺</strong> (900.000 TL ve altı) olduğundan, borçlunun bizzat dolduracağı <strong>Mali Durum Bildirim Formu (Ek-1/b)</strong> yeterlidir.
+                        {hasCokluBorcTuru && borcTuruDagilimi ? (
+                          <>
+                            Toplam borç <strong>{formatTL(currentBorc)} ₺</strong> olsa da borç türü bazında en yüksek tutar (<strong>{borcTuruDagilimi.maxTurAdi}: {formatTL(zorDurumEsasBorc)} ₺</strong>) 900.000 TL ve altında kaldığından borçlunun bizzat dolduracağı <strong>Mali Durum Bildirim Formu (Ek-1/b — Beyan)</strong> yeterlidir.
+                          </>
+                        ) : (
+                          <>
+                            Toplam borç <strong>{formatTL(zorDurumEsasBorc)} ₺</strong> (900.000 TL ve altı) olduğundan, borçlunun bizzat dolduracağı <strong>Mali Durum Bildirim Formu (Ek-1/b — Beyan)</strong> yeterlidir.
+                          </>
+                        )}
                       </div>
                     )}
                   </div>
@@ -1331,9 +1361,13 @@ export default function App() {
                       <span className="text-[11px] text-slate-500">
                         {genelgeModu === '2026-24' && taksitSayisi <= 48
                           ? '48 ay ve altı taleplerde belge sunulmadan tecil yapılabilir.'
-                          : currentBorc > 900000
-                          ? `Borç tutarı 900.000 TL'yi aştığından (${formatTL(currentBorc)} ₺)`
-                          : `Borç tutarı 900.000 TL ve altında olduğundan (${formatTL(currentBorc)} ₺)`}
+                          : zorDurumEsasBorc > 900000
+                          ? hasCokluBorcTuru && borcTuruDagilimi
+                            ? `${borcTuruDagilimi.maxTurAdi} borç türü 900.000 TL'yi aştığından (${formatTL(zorDurumEsasBorc)} ₺)`
+                            : `Borç tutarı 900.000 TL'yi aştığından (${formatTL(zorDurumEsasBorc)} ₺)`
+                          : hasCokluBorcTuru && borcTuruDagilimi
+                          ? `Toplam ${formatTL(currentBorc)} ₺ olsa da en yüksek borç türü (${borcTuruDagilimi.maxTurAdi}: ${formatTL(zorDurumEsasBorc)} ₺) 900.000 TL altında`
+                          : `Borç tutarı 900.000 TL ve altında olduğundan (${formatTL(zorDurumEsasBorc)} ₺)`}
                       </span>
                     </div>
                     <div>
@@ -1341,7 +1375,7 @@ export default function App() {
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-teal-500/15 text-teal-700 dark:text-teal-300 font-extrabold text-[11px] border border-teal-500/30">
                           ✓ 48 Ay Altı: Sadece Ek-1 Yeterli (Rapor Gerekmez)
                         </span>
-                      ) : currentBorc > 900000 ? (
+                      ) : zorDurumEsasBorc > 900000 ? (
                         <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-extrabold text-[11px] border border-amber-500/30">
                           📄 Ek 1-a: SMMM / YMM Onaylı Çok Zor Durum Raporu
                         </span>

@@ -678,8 +678,68 @@ export const detectPeriodsFromHtml = (
   return { icraSet, isverenSet, summary, hasHtmlStructure };
 };
 
+export interface BorcTuruDagilimi {
+  prim: number;
+  ipc: number;
+  ekp: number;
+  oiv: number;
+  issizlik: number;
+  damga: number;
+  digerPrim: number;
+  digerEkp: number;
+  maxTurAdi: string;
+  maxTurTutar: number;
+  toplamTutar: number;
+}
+
+const computeBorcTuruDagilimi = (
+  totals: Record<string, number>,
+  asilOnly: boolean = false
+): BorcTuruDagilimi => {
+  const gz = (key: string) => (asilOnly ? 0 : totals[key] || 0);
+  const entries = [
+    { ad: asilOnly ? 'Prim Aslı' : 'Prim (GZ Dâhil)', tutar: (totals.primAsil || 0) + gz('primGZ') },
+    { ad: asilOnly ? 'İPC Aslı' : 'İPC (GZ Dâhil)', tutar: (totals.ipcAsil || 0) + gz('ipcGZ') },
+    { ad: asilOnly ? 'EKP Aslı' : 'EKP (GZ Dâhil)', tutar: (totals.ekpAsil || 0) + gz('ekpGZ') },
+    { ad: asilOnly ? 'OİV Aslı' : 'OİV (GZ Dâhil)', tutar: (totals.oivAsil || 0) + gz('oivGZ') },
+    { ad: asilOnly ? 'İşsizlik Aslı' : 'İşsizlik (GZ Dâhil)', tutar: (totals.issizlikAsil || 0) + gz('issizlikGZ') },
+    { ad: asilOnly ? 'Damga Aslı' : 'Damga (GZ Dâhil)', tutar: (totals.damgaAsil || 0) + gz('damgaGZ') },
+    { ad: asilOnly ? 'Diğer Prim Aslı' : 'Diğer Prim (GZ Dâhil)', tutar: (totals.dPrimAsil || 0) + gz('dPrimGZ') },
+    { ad: asilOnly ? 'Diğer EKP Aslı' : 'Diğer EKP (GZ Dâhil)', tutar: (totals.dEkpAsil || 0) + gz('dEkpGZ') },
+  ];
+  const top = entries.reduce((best, cur) => (cur.tutar > best.tutar ? cur : best), {
+    ad: asilOnly ? 'Prim Aslı' : 'Prim (GZ Dâhil)',
+    tutar: 0,
+  });
+  const toplamTutar = asilOnly
+    ? totals.toplamAsil || 0
+    : (totals.genelToplam || 0) > 0
+      ? totals.genelToplam
+      : totals.toplamAsil || 0;
+  return {
+    prim: Math.round(entries[0].tutar * 100) / 100,
+    ipc: Math.round(entries[1].tutar * 100) / 100,
+    ekp: Math.round(entries[2].tutar * 100) / 100,
+    oiv: Math.round(entries[3].tutar * 100) / 100,
+    issizlik: Math.round(entries[4].tutar * 100) / 100,
+    damga: Math.round(entries[5].tutar * 100) / 100,
+    digerPrim: Math.round(entries[6].tutar * 100) / 100,
+    digerEkp: Math.round(entries[7].tutar * 100) / 100,
+    maxTurAdi: top.ad,
+    maxTurTutar: Math.round(top.tutar * 100) / 100,
+    toplamTutar: Math.round(toplamTutar * 100) / 100,
+  };
+};
+
 interface DonemBorcDokumuProps {
-  onTransferToTecil?: (amount: number, unvan?: string, sicilNo?: string, adres?: string, sgm?: string) => void;
+  onTransferToTecil?: (
+    amount: number,
+    unvan?: string,
+    sicilNo?: string,
+    adres?: string,
+    sgm?: string,
+    borcTuruDagilimi?: BorcTuruDagilimi
+  ) => void;
 }
 
 export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTecil }) => {
@@ -1083,7 +1143,8 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
             firstWp?.unvan,
             firstWp?.sicilNo,
             firstWp?.adres,
-            firstWp?.sgm
+            firstWp?.sgm,
+            computeBorcTuruDagilimi(parsedGrandTotals, parsedGrandTotals.genelToplam <= 0)
           );
         }
       }
@@ -1185,7 +1246,8 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
         firstWp?.unvan,
         firstWp?.sicilNo,
         firstWp?.adres,
-        firstWp?.sgm
+        firstWp?.sgm,
+        computeBorcTuruDagilimi(grandTotals, !useGenel)
       );
     }
   };

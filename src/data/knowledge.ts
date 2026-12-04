@@ -202,12 +202,21 @@ BİRİNCİ BÖLÜM — MADDE 7: DİĞER HUSUSLAR
       '2026/24 Genelgesi kapsamındaki tüm pratik örnekler: 48 ay eşiği, Ek-1/b (Beyan) vs Ek-1/a (Rapor) borç türü bazında 900.000 TL ayrımı, devam eden tecillerde +12 taksit uzatma ve yetki istisnası.',
     content: `
 BÖLÜM A — BELGE AYRIMI ÖRNEKLERİ: BEYAN (Ek-1/b) Mİ, RAPOR (Ek-1/a) MI?
-• "Beyan" kavramı, borçlunun kendi mali durumunu beyan ettiği Ek-1/b (Mali Durum Bildirim Formu) belgesidir; SMMM/YMM tasdikli Ek-1/a (Çok Zor Durum Raporu) karşılığıdır.
-• Uygulama Kuralları ve Örnekler:
-  - Örnek 1 (48 Ay ve Altı — 1.000.000 TL veya 5.000.000 TL Borç): Borçlu doğrudan 48 eşit taksit isterse tutara bakılmaksızın ne beyan (Ek-1/b) ne de rapor (Ek-1/a) istenir; sadece Ek-1 Tecil Talep Formu + ilk taksit makbuzu yeterlidir.
-  - Örnek 2 (49–72 Ay — 4/1-b Bağ-Kur): Tutar ne olursa olsun her zaman borçlunun kendi beyanı (Ek-1/b) alınır, SMMM/YMM raporu aranmaz.
-  - Örnek 3 (49–72 Ay — 4/1-a İşveren / 1.000.000 TL Tek Tür Prim+GZ): Gecikme cezası ve zammı dâhil borç türü 900.000 TL sınırını aştığı için beyan (Ek-1/b) kabul edilmez, SMMM/YMM Raporu (Ek-1/a) şarttır.
-  - Örnek 4 (49–72 Ay — 4/1-a İşveren / 800.000 TL Prim+GZ + 300.000 TL İPC+GZ = 1.100.000 TL): 900.000 TL sınırı "borç türü bazında" ayrı ayrı ölçüldüğünden, her iki borç türü de tek başına 900.000 TL'yi aşmadığı için Ek-1/b (Beyan) yeterlidir.
+• Tanım: SGK uygulamasında "beyan", borçlunun kendi imzasıyla kasa, banka, alacak ve kısa vadeli borçlarını bildirdiği Ek-1/b (Mali Durum Bildirim Formu) demektir (SMMM/YMM imzalı Ek-1/a Çok Zor Durum Raporunun yerine geçer).
+
+• Dosyada Beyan (Ek-1/b) mı Rapor (Ek-1/a) mı İsteneceğini Anlamanın 3 Adımı:
+  1) Önce Vadeye Bakın (48 Ay Eşiği):
+     - Talep 48 ay ve altı ise (1–48 ay) 2026/24 Genelgesi gereği ne beyan (Ek-1/b) ne de rapor (Ek-1/a) istenir; tutara bakılmaksızın sadece Ek-1 Tecil Talep Formu (+ ilk taksit makbuzu) yeterlidir. (Örn: 1.000.000 TL veya 5.000.000 TL borçta 48 taksit için Ek-1/a veya Ek-1/b istenmez.)
+  2) 48 Ayı Aşan (49–72 Ay) Bir Talep Varsa — 4/1-b (Bağ-Kur):
+     - Tutara bakılmaksızın her zaman borçlunun kendi beyanı (Ek-1/b) alınır, SMMM/YMM raporu aranmaz.
+  3) 48 Ayı Aşan (49–72 Ay) Bir Talep Varsa — 4/1-a (İşveren):
+     - Dökümdeki gecikme cezası ve zammı dâhil toplam borç üzerinden borç türü bazında (Prim+GZ ayrı, İPC+GZ ayrı, İşsizlik+GZ ayrı) kontrol edilir:
+       * 900.000 TL ve altındaysa (≤ 900.000 TL) ➔ Beyan (Ek-1/b) verilir.
+       * 900.000 TL'nin üzerindeyse (> 900.000 TL) ➔ Beyan (Ek-1/b) olmaz, SMMM/YMM Raporu (Ek-1/a) istenir.
+       * Örnek (1.000.000 TL Tek Tür Prim+GZ): Borç türü 900.000 TL'yi aştığı için beyan (Ek-1/b) kabul edilmez, SMMM/YMM Raporu (Ek-1/a) şarttır.
+
+• 💡 Altın İpucu (Borç Türü Bazında Örnek):
+  - İşverenin toplam borcu 1.100.000 TL görünse bile bunun 800.000 TL'si Prim (GZ dâhil), 300.000 TL'si İPC (GZ dâhil) ise; her iki borç türü ayrı ayrı 900.000 TL'yi aşmadığı için yine beyan (Ek-1/b) yeterlidir. Tek bir borç türü (örneğin sadece Prim+GZ) 900.000 TL'yi geçiyorsa o zaman 49–72 ay için rapor (Ek-1/a) gerekir.
 
 BÖLÜM B — DEVAM EDEN TECİLLERDE +12 TAKSİT UZATMA VE YETKİ İSTİSNASI ÖRNEKLERİ:
 • Örnek 5 (Eski 36 Taksitli Plan — 36 ➔ 48 Ay):
