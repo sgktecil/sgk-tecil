@@ -85,8 +85,30 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-      {/* Floating Toolbar (Top-Right): Yalnızca Araçlar Simgesi */}
+      {/* Floating Toolbar (Top-Right): Mesaj Gönder & Araçlar Simgesi */}
       <div className="fixed top-4 right-4 z-50 flex items-center gap-2 no-print">
+        {onOpenMessageModal && (
+          <button
+            type="button"
+            onClick={() => {
+              setToolsOpen(false);
+              onOpenMessageModal('send');
+            }}
+            className="flex items-center gap-1.5 h-9 px-3 rounded-full shadow-lg border transition-all duration-200 cursor-pointer hover:scale-105 active:scale-95 text-xs font-bold"
+            style={{
+              backgroundColor: 'var(--bg-elevated)',
+              borderColor: 'var(--border-primary)',
+              color: 'var(--text-primary)',
+            }}
+            aria-label="Yöneticiye Mesaj Gönder"
+            title="Görüş, öneri veya sorunuzu gizlice iletin"
+          >
+            <MessageSquarePlus className="w-4 h-4 text-rose-500 shrink-0" />
+            <span className="sm:hidden">Mesaj</span>
+            <span className="hidden sm:inline">Mesaj Gönder</span>
+          </button>
+        )}
+
         <div className="relative" ref={toolsRef}>
           <button
             type="button"
