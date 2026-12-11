@@ -21,6 +21,7 @@ import {
 import { SiteStatusModal } from './components/SiteStatusModal';
 import { AnalyticsModal } from './components/AnalyticsModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
+import { ContactMessageModal } from './components/ContactMessageModal';
 import {
   formatTL,
   parseTL,
@@ -49,7 +50,8 @@ import {
   FileSignature,
   BarChart3,
   BookOpen,
-  Clock
+  Clock,
+  Inbox
 } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, isFirebaseAdminUser } from './firebase';
@@ -114,6 +116,8 @@ export default function App() {
   const [isSiteOpen, setIsSiteOpen] = useState<boolean>(true);
   const [siteStatusModalOpen, setSiteStatusModalOpen] = useState(false);
   const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false);
+  const [messageModalOpen, setMessageModalOpen] = useState(false);
+  const [messageModalTab, setMessageModalTab] = useState<'send' | 'inbox'>('send');
 
   // Google Analytics ve Ziyaretçi Sayacını Başlat
   useEffect(() => {
@@ -628,6 +632,10 @@ export default function App() {
         isSiteOpen={isSiteOpen}
         onOpenSiteStatusModal={() => handleOpenAdminSection('status')}
         onOpenAnalytics={() => handleOpenAdminSection('analytics')}
+        onOpenMessageModal={(tab = 'send') => {
+          setMessageModalTab(tab);
+          setMessageModalOpen(true);
+        }}
         isAdmin={canSeeAdminOnly}
       />
 
@@ -1941,6 +1949,19 @@ export default function App() {
               <>
                 <button
                   type="button"
+                  onClick={() => {
+                    setMessageModalTab('inbox');
+                    setMessageModalOpen(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold border border-indigo-500/25 transition-all cursor-pointer shadow-xs"
+                  title="Yalnızca Yetkili Yönetici Görür: Ziyaretçilerden Gelen Gizli Mesajlar"
+                >
+                  <Inbox className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  <span>Gelen Mesajlar</span>
+                </button>
+
+                <button
+                  type="button"
                   onClick={() => handleOpenAdminSection('analytics')}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-500/10 hover:bg-teal-500/20 text-teal-700 dark:text-teal-300 text-[11px] font-bold border border-teal-500/25 transition-all cursor-pointer shadow-xs"
                   title="Yalnızca Yetkili Yönetici Görür: Canlı Ziyaretçi Sayacı ve Google Analytics"
@@ -2068,6 +2089,14 @@ export default function App() {
         isOpen={adminAuthModalOpen}
         onClose={() => setAdminAuthModalOpen(false)}
         onSuccess={handleAdminAuthSuccess}
+      />
+
+      {/* Ziyaretçi Mesaj Gönderme & Yönetici Gelen Kutusu Modalı */}
+      <ContactMessageModal
+        isOpen={messageModalOpen}
+        onClose={() => setMessageModalOpen(false)}
+        isAdmin={canSeeAdminOnly}
+        initialTab={messageModalTab}
       />
     </div>
   );

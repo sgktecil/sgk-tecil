@@ -112,6 +112,72 @@
         }
       },
       "required": ["dateKey", "visitorId", "calcType", "host", "createdAt"]
+    },
+    "VisitorMessage": {
+      "title": "VisitorMessage",
+      "description": "Ziyaretçi tarafından yalnızca yöneticiye gönderilen gizli mesaj.",
+      "type": "object",
+      "properties": {
+        "senderName": {
+          "type": "string",
+          "description": "Gönderen adı veya unvanı",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "contactInfo": {
+          "type": "string",
+          "description": "İsteğe bağlı iletişim bilgisi (e-posta veya telefon)",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "subject": {
+          "type": "string",
+          "description": "Mesaj konusu",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "message": {
+          "type": "string",
+          "description": "Mesaj içeriği",
+          "minLength": 3,
+          "maxLength": 2000
+        },
+        "status": {
+          "type": "string",
+          "description": "Okunma durumu",
+          "enum": ["unread", "read"],
+          "minLength": 4,
+          "maxLength": 6
+        },
+        "visitorId": {
+          "type": "string",
+          "description": "Tarayıcı bazlı anonim ziyaretçi kimliği",
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "host": {
+          "type": "string",
+          "description": "Mesajın gönderildiği alan adı",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Sunucu zaman damgası"
+        }
+      },
+      "required": [
+        "senderName",
+        "contactInfo",
+        "subject",
+        "message",
+        "status",
+        "visitorId",
+        "host",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -126,6 +192,10 @@
     "/calculation_events/{calcId}": {
       "schema": { "$ref": "#/entities/CalculationEvent" },
       "description": "Yapılan hesaplama sayacı kayıtları (yalnızca eklenebilir; okumalar yalnızca yetkili yöneticiye açık)"
+    },
+    "/visitor_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/VisitorMessage" },
+      "description": "Ziyaretçilerin gönderdiği gizli mesajlar (ziyaretçi yalnızca oluşturabilir; yalnızca yetkili yönetici okuyabilir, durum güncelleyebilir ve silebilir)"
     }
   }
 }

@@ -14,6 +14,8 @@ import {
   Compass,
   ChevronDown,
   Check,
+  MessageSquarePlus,
+  Inbox,
 } from 'lucide-react';
 import { GuideDemoMode, GUIDE_MODE_OPTIONS } from './TecilUygunlukAnalizi';
 
@@ -28,6 +30,7 @@ interface HeaderProps {
   isSiteOpen?: boolean;
   onOpenSiteStatusModal?: () => void;
   onOpenAnalytics?: () => void;
+  onOpenMessageModal?: (tab?: 'send' | 'inbox') => void;
   isAdmin?: boolean;
 }
 
@@ -39,6 +42,7 @@ export const Header: React.FC<HeaderProps> = ({
   guideMode = 'gps_pulse',
   onSelectGuideMode,
   onOpenAnalytics,
+  onOpenMessageModal,
   isAdmin = false,
 }) => {
   const [currentDateTime, setCurrentDateTime] = useState('');
@@ -210,6 +214,33 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               </button>
 
+              {/* 6. Yöneticiye Mesaj Gönder (Gizli İletişim) */}
+              {onOpenMessageModal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onOpenMessageModal('send');
+                    setToolsOpen(false);
+                  }}
+                  className="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-500/10 transition-colors text-left cursor-pointer"
+                >
+                  <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-500">
+                    <MessageSquarePlus className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                      <span>Mesaj Gönder</span>
+                      <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-teal-600/15 text-teal-700 dark:text-teal-300 font-extrabold border border-teal-500/20">
+                        Özel
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
+                      Sadece yöneticiye ulaşan gizli mesaj
+                    </div>
+                  </div>
+                </button>
+              )}
+
               {/* Aydınlık / Karanlık / AMOLED Tema & Yardım Asistanı Bölümü (Araçlardan çizgiyle ayrılmış açılır-kapanır alt kısım) */}
               <div className="mt-1.5 pt-2 px-1 pb-1 border-t space-y-1" style={{ borderColor: 'var(--border-primary)' }}>
                 <button
@@ -337,30 +368,56 @@ export const Header: React.FC<HeaderProps> = ({
                 )}
               </div>
 
-              {/* 6. Ziyaretçi İstatistikleri & Giriş Sayacı (Yalnızca Yönetici Oturumu Açıkken Görünür) */}
-              {isAdmin && onOpenAnalytics && (
-                <div className="pt-1 mt-1 border-t" style={{ borderColor: 'var(--border-primary)' }}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onOpenAnalytics();
-                      setToolsOpen(false);
-                    }}
-                    className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-indigo-500/10 transition-colors text-left cursor-pointer group"
-                  >
-                    <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
-                      <BarChart3 className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                        <span>Ziyaretçi Sayacı</span>
-                        <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-indigo-600 text-white font-extrabold">
-                          Yönetici
-                        </span>
+              {/* 6. Ziyaretçi İstatistikleri & Gelen Mesajlar (Yalnızca Yönetici Oturumu Açıkken Görünür) */}
+              {isAdmin && (onOpenAnalytics || onOpenMessageModal) && (
+                <div className="pt-1 mt-1 border-t space-y-1" style={{ borderColor: 'var(--border-primary)' }}>
+                  {onOpenMessageModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenMessageModal('inbox');
+                        setToolsOpen(false);
+                      }}
+                      className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-teal-500/10 transition-colors text-left cursor-pointer group"
+                    >
+                      <div className="p-1.5 rounded-lg bg-teal-500/10 text-teal-600 dark:text-teal-400 group-hover:bg-teal-600 group-hover:text-white transition-colors">
+                        <Inbox className="w-4 h-4" />
                       </div>
-                      <div className="text-[11px] text-slate-500 font-medium">Girişler ve analitik veriler</div>
-                    </div>
-                  </button>
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                          <span>Gelen Mesajlar</span>
+                          <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-teal-600 text-white font-extrabold">
+                            Yönetici
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-medium">Ziyaretçilerden gelen özel mesajlar</div>
+                      </div>
+                    </button>
+                  )}
+
+                  {onOpenAnalytics && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenAnalytics();
+                        setToolsOpen(false);
+                      }}
+                      className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-indigo-500/10 transition-colors text-left cursor-pointer group"
+                    >
+                      <div className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-500 group-hover:bg-indigo-500 group-hover:text-white transition-colors">
+                        <BarChart3 className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                          <span>Ziyaretçi Sayacı</span>
+                          <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-indigo-600 text-white font-extrabold">
+                            Yönetici
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-medium">Girişler ve analitik veriler</div>
+                      </div>
+                    </button>
+                  )}
                 </div>
               )}
             </div>

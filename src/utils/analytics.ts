@@ -381,9 +381,14 @@ export async function signInAdminWithGoogle(): Promise<{ ok: boolean; email?: st
     }
     return { ok: true, email: user.email };
   } catch (err: any) {
-    const msg = err?.code === 'auth/popup-closed-by-user'
-      ? 'Giriş penceresi kapatıldı.'
-      : err?.message || 'Google oturumu açılamadı.';
+    const code = err?.code || '';
+    let msg = err?.message || 'Google oturumu açılamadı.';
+    if (code === 'auth/popup-closed-by-user') {
+      msg = 'Giriş penceresi kapatıldı.';
+    } else if (code === 'auth/unauthorized-domain') {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'bu alan adı';
+      msg = `"${host}" alan adı henüz Firebase Yetkili Alan Adları (Authorized domains) listesinde ekli değil. Firebase Console > Authentication > Settings > Authorized domains bölümüne "${host}" ekleyebilirsiniz.`;
+    }
     return { ok: false, error: msg };
   }
 }

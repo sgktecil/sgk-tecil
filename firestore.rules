@@ -10,6 +10,10 @@ service cloud.firestore {
       return request.resource.data;
     }
 
+    function existing() {
+      return resource.data;
+    }
+
     function isSignedIn() {
       return request.auth != null;
     }
@@ -79,6 +83,29 @@ service cloud.firestore {
         data.createdAt == request.time;
     }
 
+    function isValidVisitorMessage(data) {
+      return data.keys().hasAll(['senderName', 'contactInfo', 'subject', 'message', 'status', 'visitorId', 'host', 'createdAt']) &&
+        data.keys().hasOnly(['senderName', 'contactInfo', 'subject', 'message', 'status', 'visitorId', 'host', 'createdAt']) &&
+        data.senderName is string &&
+        data.senderName.size() >= 1 &&
+        data.senderName.size() <= 80 &&
+        data.contactInfo is string &&
+        data.contactInfo.size() >= 0 &&
+        data.contactInfo.size() <= 120 &&
+        data.subject is string &&
+        data.subject.size() >= 1 &&
+        data.subject.size() <= 120 &&
+        data.message is string &&
+        data.message.size() >= 3 &&
+        data.message.size() <= 2000 &&
+        data.status is string &&
+        data.status.size() >= 4 &&
+        data.status.size() <= 6 &&
+        data.status in ['unread', 'read'] &&
+        isValidVisitorToken(data.visitorId) &&
+        isValidHost(data.host);
+    }
+
     match /visit_events/{eventId} {
       allow get: if isAdmin() && isValidId(eventId);
       allow list: if isAdmin();
@@ -98,6 +125,27 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isValidId(calcId) && isValidCalculationEvent(incoming());
       allow update, delete: if false;
+    }
+
+    match /visitor_messages/{msgId} {
+      allow get: if isAdmin() && isValidId(msgId);
+      allow list: if isAdmin();
+      allow create: if isValidId(msgId) &&
+        isValidVisitorMessage(incoming()) &&
+        incoming().status == 'unread' &&
+        incoming().createdAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(msgId) &&
+        isValidVisitorMessage(incoming()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status']) &&
+        incoming().senderName == existing().senderName &&
+        incoming().contactInfo == existing().contactInfo &&
+        incoming().subject == existing().subject &&
+        incoming().message == existing().message &&
+        incoming().visitorId == existing().visitorId &&
+        incoming().host == existing().host &&
+        incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(msgId);
     }
   }
 }
