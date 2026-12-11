@@ -236,33 +236,6 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               </button>
 
-              {/* 6. Yöneticiye Mesaj Gönder (Gizli İletişim) */}
-              {onOpenMessageModal && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onOpenMessageModal('send');
-                    setToolsOpen(false);
-                  }}
-                  className="w-full flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-500/10 transition-colors text-left cursor-pointer"
-                >
-                  <div className="p-1.5 rounded-lg bg-rose-500/10 text-rose-500">
-                    <MessageSquarePlus className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <div className="font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                      <span>Mesaj Gönder</span>
-                      <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-teal-600/15 text-teal-700 dark:text-teal-300 font-extrabold border border-teal-500/20">
-                        Özel
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-                      Sadece yöneticiye ulaşan gizli mesaj
-                    </div>
-                  </div>
-                </button>
-              )}
-
               {/* Aydınlık / Karanlık / AMOLED Tema & Yardım Asistanı Bölümü (Araçlardan çizgiyle ayrılmış açılır-kapanır alt kısım) */}
               <div className="mt-1.5 pt-2 px-1 pb-1 border-t space-y-1" style={{ borderColor: 'var(--border-primary)' }}>
                 <button

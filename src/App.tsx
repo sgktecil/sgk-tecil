@@ -1939,7 +1939,7 @@ export default function App() {
       {/* Kurumsal Alt Bilgi, Yasal Sorumluluk Reddi ve Gizli Yönetici Tetikleyicisi */}
       <footer className="mt-auto py-5 border-t text-xs text-slate-500 no-print" style={{ borderColor: 'var(--border-primary)' }}>
         <div className="max-w-6xl mx-auto px-4 flex flex-col md:flex-row items-center justify-between gap-4 text-[11px] leading-relaxed">
-          <p className="text-slate-500 dark:text-slate-400 text-left max-w-4xl">
+          <p className="animate-legal-blink text-slate-500 dark:text-slate-400 text-left max-w-4xl">
             <strong className="text-slate-700 dark:text-slate-300 font-bold">Yasal Sorumluluk Reddi:</strong>{' '}
             Bu programın kullanımı tamamen kullanıcının kendi sorumluluğundadır. Program sağlayıcıları; doğruluk, eksiksizlik, güncellik veya belirli bir amaca uygunluk konusunda hiçbir garanti vermemektedir. Kullanıcı, yürürlükteki mevzuata uymakla ve programın kullanımından doğabilecek tüm sorumluluğu kabul etmekle yükümlüdür. Program üzerinden sunulan içerikler hukuki, mali veya profesyonel danışmanlık niteliği taşımaz.
           </p>
