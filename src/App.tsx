@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Header } from './components/Header';
 import { ToolsDrawer } from './components/ToolsDrawer';
 import { TaksitTablosu } from './components/TaksitTablosu';
@@ -51,7 +51,10 @@ import {
   BarChart3,
   BookOpen,
   Clock,
-  Inbox
+  Inbox,
+  Play,
+  MousePointer2,
+  Square
 } from 'lucide-react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth, isFirebaseAdminUser } from './firebase';
@@ -118,6 +121,26 @@ export default function App() {
   const [analyticsModalOpen, setAnalyticsModalOpen] = useState(false);
   const [messageModalOpen, setMessageModalOpen] = useState(false);
   const [messageModalTab, setMessageModalTab] = useState<'send' | 'inbox'>('send');
+  const hesapSectionRef = useRef<HTMLElement>(null);
+  const demoTimersRef = useRef<number[]>([]);
+  const demoSnapshotRef = useRef<{
+    genelgeModu: '2026-24' | 'standart';
+    faizOraniInput: string;
+    teminatLimitiInput: string;
+    taksitSayisi: number;
+    taksitInput: string;
+    pesinatTarihi: string;
+    pesinatMode: 'taksiteGore' | 'yuzdeOn' | 'manuel';
+    borcInput: string;
+    pesinatInput: string;
+    borcTuruDagilimi: BorcTuruDagilimi | null;
+    hesapSonucu: ReturnType<typeof calculate6183>;
+  } | null>(null);
+  const [isDemoAnimating, setIsDemoAnimating] = useState(false);
+  const [demoTargetKey, setDemoTargetKey] = useState<'borc' | 'taksit' | 'tarih' | 'faiz' | 'pesinat' | 'hesapla' | null>(null);
+  const [demoStepInfo, setDemoStepInfo] = useState<{ step: number; total: number; title: string; detail: string } | null>(null);
+  const [demoClickPulse, setDemoClickPulse] = useState(false);
+  const [demoSpotlightRect, setDemoSpotlightRect] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
 
   // Google Analytics ve Ziyaretçi Sayacını Başlat
   useEffect(() => {
@@ -364,6 +387,248 @@ export default function App() {
       const res = calculate6183(borc, taksitSayisi, autoP, pesinatTarihi, faiz, planTipi, pesinatDahilMi);
       setHesapSonucu(res);
     }
+  };
+
+  const clearDemoTimers = () => {
+    demoTimersRef.current.forEach((id) => window.clearTimeout(id));
+    demoTimersRef.current = [];
+  };
+
+  useEffect(() => {
+    return () => {
+      clearDemoTimers();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isDemoAnimating || !demoTargetKey) {
+      setDemoSpotlightRect(null);
+      return;
+    }
+
+    const measure = () => {
+      const container = hesapSectionRef.current;
+      if (!container) return;
+      const target = container.querySelector(`[data-demo-target="${demoTargetKey}"]`) as HTMLElement | null;
+      if (!target) return;
+      const cRect = container.getBoundingClientRect();
+      const tRect = target.getBoundingClientRect();
+      setDemoSpotlightRect({
+        top: tRect.top - cRect.top - 5,
+        left: tRect.left - cRect.left - 5,
+        width: tRect.width + 10,
+        height: tRect.height + 10,
+      });
+    };
+
+    measure();
+    const rafId = window.requestAnimationFrame(measure);
+    const tId = window.setTimeout(measure, 80);
+    window.addEventListener('resize', measure);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.clearTimeout(tId);
+      window.removeEventListener('resize', measure);
+    };
+  }, [isDemoAnimating, demoTargetKey, borcInput, taksitInput, pesinatInput]);
+
+  const restoreDemoSnapshot = () => {
+    const snap = demoSnapshotRef.current;
+    if (!snap) return;
+    setGenelgeModu(snap.genelgeModu);
+    setFaizOraniInput(snap.faizOraniInput);
+    setTeminatLimitiInput(snap.teminatLimitiInput);
+    setTaksitSayisi(snap.taksitSayisi);
+    setTaksitInput(snap.taksitInput);
+    setPesinatTarihi(snap.pesinatTarihi);
+    setPesinatMode(snap.pesinatMode);
+    setBorcInput(snap.borcInput);
+    setPesinatInput(snap.pesinatInput);
+    setBorcTuruDagilimi(snap.borcTuruDagilimi);
+    setHesapSonucu(snap.hesapSonucu);
+    demoSnapshotRef.current = null;
+  };
+
+  const stopDemoAnimation = (restore = true) => {
+    clearDemoTimers();
+    if (restore) {
+      restoreDemoSnapshot();
+    }
+    setIsDemoAnimating(false);
+    setDemoTargetKey(null);
+    setDemoStepInfo(null);
+    setDemoClickPulse(false);
+    setDemoSpotlightRect(null);
+  };
+
+  const startDemoAnimation = () => {
+    clearDemoTimers();
+    if (!demoSnapshotRef.current) {
+      demoSnapshotRef.current = {
+        genelgeModu,
+        faizOraniInput,
+        teminatLimitiInput,
+        taksitSayisi,
+        taksitInput,
+        pesinatTarihi,
+        pesinatMode,
+        borcInput,
+        pesinatInput,
+        borcTuruDagilimi,
+        hesapSonucu,
+      };
+    }
+
+    const scenario = {
+      borc: 1500000,
+      vade: 36,
+      faiz: '18',
+      pesinatMode: 'taksiteGore' as const,
+    };
+
+    const today = getTodayDateISO();
+    const validDate = today <= '2027-02-01' ? today : '2027-02-01';
+    const faizNum = 18;
+    const autoP = getAutoPesinat(scenario.borc, scenario.vade, scenario.pesinatMode);
+
+    // Başlangıçta kutuları sıfırla ki kullanıcı her adımın doluşunu sakin bir tempoda görsün
+    setGenelgeModu('2026-24');
+    setFaizOraniInput(scenario.faiz);
+    setTeminatLimitiInput('10.000.000,00');
+    setTaksitSayisi(36);
+    setTaksitInput('36');
+    setPesinatTarihi(validDate);
+    setPesinatMode(scenario.pesinatMode);
+    setBorcInput('');
+    setPesinatInput('');
+    setBorcTuruDagilimi(null);
+    setHesapSonucu(calculate6183(0, 36, 0, validDate, faizNum, planTipi, pesinatDahilMi));
+
+    setIsDemoAnimating(true);
+    setDemoTargetKey('borc');
+    setDemoStepInfo({
+      step: 1,
+      total: 5,
+      title: 'Borç Tutarı Yazılıyor',
+      detail: 'Nokta koymadan sadece rakamları yazın; kutudan çıkınca sistem otomatik noktalar.',
+    });
+
+    hesapSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+    const schedule = (ms: number, fn: () => void) => {
+      const id = window.setTimeout(fn, ms);
+      demoTimersRef.current.push(id);
+    };
+
+    const triggerTap = (atMs: number) => {
+      schedule(atMs, () => setDemoClickPulse(true));
+      schedule(atMs + 500, () => setDemoClickPulse(false));
+    };
+
+    // 1. Adım: Borç tutarını sakin tempoda rakam rakam yaz
+    const rawDigits = String(Math.round(scenario.borc));
+    let t = 950;
+    for (let i = 1; i <= rawDigits.length; i++) {
+      const slice = rawDigits.slice(0, i);
+      schedule(t, () => {
+        setBorcInput(slice);
+      });
+      t += 280;
+    }
+    triggerTap(t + 300);
+    schedule(t + 550, () => {
+      setBorcInput(formatTL(scenario.borc));
+    });
+
+    // 2. Adım: Taksit Sayısı
+    t += 1950;
+    schedule(t, () => {
+      setDemoTargetKey('taksit');
+      setDemoStepInfo({
+        step: 2,
+        total: 5,
+        title: `${scenario.vade} Ay Vade Seçiliyor`,
+        detail: '1–72 ay yazabilir veya alttaki hızlı vade düğmesine tıklayabilirsiniz (≤48 ay raporsuz).',
+      });
+    });
+    triggerTap(t + 1000);
+    schedule(t + 1250, () => {
+      setTaksitSayisi(scenario.vade);
+      setTaksitInput(scenario.vade.toString());
+    });
+
+    // 3. Adım: Peşinat Tarihi & Faiz
+    t += 2700;
+    schedule(t, () => {
+      setDemoTargetKey('tarih');
+      setDemoStepInfo({
+        step: 3,
+        total: 5,
+        title: 'Tarih ve %18 Faiz Kontrolü',
+        detail: '2026/24 Genelgesi için ilk ödeme en geç 01.02.2027 olmalı, yıllık faiz %18 gelir.',
+      });
+    });
+    t += 2100;
+    schedule(t, () => {
+      setDemoTargetKey('faiz');
+    });
+    triggerTap(t + 850);
+
+    // 4. Adım: İlk Taksit / Peşinat
+    t += 2350;
+    schedule(t, () => {
+      setDemoTargetKey('pesinat');
+      setDemoStepInfo({
+        step: 4,
+        total: 5,
+        title: `İlk Taksit (1/${scenario.vade}) Hesaplanıyor`,
+        detail: `Borcun 1/${scenario.vade}'i (${formatTL(autoP)} ₺) otomatik ilk taksit olarak yerleşir.`,
+      });
+    });
+    triggerTap(t + 950);
+    schedule(t + 1200, () => {
+      setPesinatInput(formatTL(autoP));
+    });
+
+    // 5. Adım: Hesapla Butonuna Tıkla, Sonucu Göster ve Ardından Otomatik Temizle
+    t += 2600;
+    schedule(t, () => {
+      setDemoTargetKey('hesapla');
+      setDemoStepInfo({
+        step: 5,
+        total: 5,
+        title: 'Plan Hesaplanıyor...',
+        detail: '"Hesapla ve Planı Güncelle" butonuna basınca altta taksit cetveli ve Ek-1 hazırlanır.',
+      });
+    });
+    triggerTap(t + 1050);
+    schedule(t + 1300, () => {
+      const res = calculate6183(
+        scenario.borc,
+        scenario.vade,
+        autoP,
+        validDate,
+        faizNum,
+        planTipi,
+        pesinatDahilMi
+      );
+      setHesapSonucu(res);
+      setDemoStepInfo({
+        step: 5,
+        total: 5,
+        title: 'Örnek Plan Hazır!',
+        detail: 'İşlem tamamlandı. Kendi verinizi girebilmeniz için form birazdan otomatik temizlenecek.',
+      });
+    });
+
+    schedule(t + 4300, () => {
+      restoreDemoSnapshot();
+      setIsDemoAnimating(false);
+      setDemoTargetKey(null);
+      setDemoStepInfo(null);
+      setDemoSpotlightRect(null);
+      showToast('Örnek animasyon tamamlandı. Şimdi kendi bilgilerinizi girebilirsiniz.');
+    });
   };
 
   const handleBorcChange = (val: string) => {
@@ -689,8 +954,9 @@ export default function App() {
 
         {/* Calculation Input Card */}
         <section
+          ref={hesapSectionRef}
           id="hesaplama-input-section"
-          className="rounded-3xl border shadow-xl p-6 sm:p-8 space-y-6 group"
+          className="relative rounded-3xl border shadow-xl p-6 sm:p-8 space-y-6 group"
           style={{
             backgroundColor: 'var(--bg-secondary)',
             borderColor: 'var(--border-primary)',
@@ -746,6 +1012,39 @@ export default function App() {
               >
                 <BookOpen className="w-3.5 h-3.5" />
                 <span>2026/24 Genelge Metni</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  if (isDemoAnimating) {
+                    stopDemoAnimation(true);
+                  } else {
+                    startDemoAnimation();
+                  }
+                }}
+                className={`px-3 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
+                  isDemoAnimating
+                    ? 'border-amber-500/50 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-200 animate-pulse'
+                    : 'border-teal-600/35 bg-teal-600/10 hover:bg-teal-600/20 text-teal-800 dark:text-teal-300'
+                }`}
+                title={
+                  isDemoAnimating
+                    ? 'Canlı animasyonu durdur'
+                    : 'Kutuların üzerinde hareketli imleçle örnek girişi izleyin (bitince otomatik temizlenir)'
+                }
+              >
+                {isDemoAnimating ? (
+                  <>
+                    <Square className="w-3.5 h-3.5" />
+                    <span>Animasyonu Durdur</span>
+                  </>
+                ) : (
+                  <>
+                    <Play className="w-3.5 h-3.5" />
+                    <span>Animasyonlu Örnek İzle</span>
+                  </>
+                )}
               </button>
             </div>
           </div>
@@ -924,6 +1223,30 @@ export default function App() {
             }
           />
 
+          {isDemoAnimating && demoStepInfo && (
+            <div className="p-3.5 rounded-2xl border border-indigo-500/50 bg-indigo-600/10 dark:bg-indigo-950/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-in fade-in duration-150">
+              <div className="flex items-start gap-2.5">
+                <span className="w-2.5 h-2.5 rounded-full bg-indigo-500 animate-ping mt-1.5 shrink-0" />
+                <div className="text-xs text-slate-800 dark:text-slate-100">
+                  <div className="font-extrabold text-indigo-700 dark:text-indigo-300">
+                    Canlı Animasyon • Adım {demoStepInfo.step}/{demoStepInfo.total}: {demoStepInfo.title}
+                  </div>
+                  <div className="text-[11.5px] text-slate-600 dark:text-slate-300 mt-0.5">
+                    {demoStepInfo.detail}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => stopDemoAnimation(true)}
+                className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold cursor-pointer shrink-0 inline-flex items-center gap-1"
+              >
+                <Square className="w-3 h-3" />
+                <span>Durdur</span>
+              </button>
+            </div>
+          )}
+
           {/* Form Grid */}
           <form
             onSubmit={(e) => {
@@ -946,14 +1269,14 @@ export default function App() {
                   </span>
                   <span className="text-slate-600 dark:text-slate-400 font-medium">Nokta kullanmadan yazın</span>
                 </label>
-                <div className="relative">
+                <div className="relative" data-demo-target="borc">
                   <input
                     type="text"
                     value={borcInput}
                     onChange={(e) => handleBorcChange(e.target.value)}
                     onBlur={handleBorcBlur}
                     className={`form-control-custom pr-9 font-bold ${
-                      guideMode === 'gps_pulse' && currentBorc <= 0
+                      guideMode === 'gps_pulse' && currentBorc <= 0 && !isDemoAnimating
                         ? 'ring-4 ring-amber-400 animate-pulse'
                         : ''
                     }`}
@@ -979,7 +1302,7 @@ export default function App() {
                     1 - 72 Ay Doğrudan Giriş
                   </span>
                 </div>
-                <div className="relative">
+                <div className="relative" data-demo-target="taksit">
                   <input
                     type="text"
                     inputMode="numeric"
@@ -1089,6 +1412,7 @@ export default function App() {
                 </div>
                 <input
                   type="date"
+                  data-demo-target="tarih"
                   value={pesinatTarihi}
                   onChange={(e) => handlePesinatTarihiChange(e.target.value)}
                   className={`form-control-custom font-bold ${
@@ -1136,7 +1460,7 @@ export default function App() {
                     )
                   )}
                 </div>
-                <div className="relative">
+                <div className="relative" data-demo-target="faiz">
                   <input
                     type="text"
                     value={faizOraniInput}
@@ -1185,7 +1509,7 @@ export default function App() {
                     </button>
                   </div>
                 </div>
-                <div className="relative">
+                <div className="relative" data-demo-target="pesinat">
                   <input
                     type="text"
                     value={pesinatInput}
@@ -1227,8 +1551,9 @@ export default function App() {
               <button
                 type="submit"
                 data-site-spotlight="hesapla-btn"
+                data-demo-target="hesapla"
                 className={`w-full sm:w-auto justify-center px-6 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-sm flex items-center gap-2 shadow-md transition-all cursor-pointer ${
-                  guideMode === 'gps_pulse' && currentBorc > 0 && !hesapSonucu
+                  guideMode === 'gps_pulse' && currentBorc > 0 && !hesapSonucu && !isDemoAnimating
                     ? 'ring-4 ring-amber-400 animate-pulse shadow-lg'
                     : ''
                 }`}
@@ -1769,6 +2094,68 @@ export default function App() {
               )}
             </div>
           </form>
+
+          {/* Canlı Animasyonlu Odak Çerçevesi & Hareketli İmleç Katmanı */}
+          {isDemoAnimating && demoSpotlightRect && demoStepInfo && (
+            <>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-30 rounded-2xl border-2 border-indigo-500 dark:border-amber-400 bg-indigo-500/8 dark:bg-amber-400/10 shadow-[0_0_26px_rgba(99,102,241,0.45)] transition-all duration-700 ease-out"
+                style={{
+                  top: `${demoSpotlightRect.top}px`,
+                  left: `${demoSpotlightRect.left}px`,
+                  width: `${demoSpotlightRect.width}px`,
+                  height: `${demoSpotlightRect.height}px`,
+                }}
+              />
+
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-40 transition-all duration-700 ease-out"
+                style={{
+                  top: `${demoSpotlightRect.top + demoSpotlightRect.height - 14}px`,
+                  left: `${Math.max(12, demoSpotlightRect.left + demoSpotlightRect.width - 28)}px`,
+                }}
+              >
+                <div className="relative flex items-center">
+                  <span className="absolute -inset-2.5 rounded-full bg-indigo-500/35 dark:bg-amber-400/35 animate-demo-ripple" />
+                  <MousePointer2
+                    className={`w-6 h-6 text-indigo-600 dark:text-amber-300 fill-white dark:fill-slate-900 drop-shadow-lg ${
+                      demoClickPulse ? 'animate-demo-tap' : ''
+                    }`}
+                  />
+                </div>
+              </div>
+
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute z-40 w-64 sm:w-72 p-3 rounded-2xl border border-indigo-500/50 bg-slate-900 text-white shadow-2xl transition-all duration-700 ease-out"
+                style={{
+                  top:
+                    demoTargetKey === 'hesapla'
+                      ? `${Math.max(8, demoSpotlightRect.top - 96)}px`
+                      : `${demoSpotlightRect.top + demoSpotlightRect.height + 10}px`,
+                  left: `${Math.max(
+                    12,
+                    Math.min(
+                      demoSpotlightRect.left,
+                      (hesapSectionRef.current?.clientWidth || 360) - 296
+                    )
+                  )}px`,
+                }}
+              >
+                <div className="text-[11px] font-extrabold text-amber-300 flex items-center justify-between gap-2">
+                  <span>{demoStepInfo.title}</span>
+                  <span className="font-mono text-indigo-200">
+                    {demoStepInfo.step}/{demoStepInfo.total}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-200 leading-snug mt-1">
+                  {demoStepInfo.detail}
+                </div>
+              </div>
+            </>
+          )}
         </section>
 
         {/* Results Overview Grid */}
