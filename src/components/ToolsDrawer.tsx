@@ -632,10 +632,10 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
               maasTab: {
                 badge: 'MAAŞ HACZİ YARDIMCISI',
                 classic:
-                  'Personelin net ücretini ve medeni/çocuk durumunu girerek 6183 m.71 (1/3 üst sınır, 1/4 alt sınır) ve İİK m.83 kesinti tutarlarını otomatik çıkarıp yazışma metnini kopyalayın.',
-                gps: 'Net maaş tutarını girip medeni hali seçin; hesaplanan aylık kesinti yazısını alttan kopyalayın.',
+                  'Borçlunun aylık net maaşını girin; sistem asgari ücrete göre 1/10 (%10), 1/4 (%25) veya 1/3 (%33,3) yasal kesintiyi ve yazışma metnini otomatik hesaplar.',
+                gps: 'Aylık net maaşı yazın (gerekirse dönem asgari ücretini seçin); yasal kesinti ve yazışma metni altta otomatik oluşur.',
                 voice:
-                  'Maaş Haczi Hesaplama aracındasınız. 6183 sayılı Kanun 71. madde ve asgari geçim sınırına göre yasal kesinti tutarını otomatik hesaplayabilirsiniz.',
+                  'Maaş Haczi Hesaplama aracındasınız. Borçlunun aylık net maaşını yazarak 6183 sayılı Kanun 71. maddeye göre yasal kesinti tutarını otomatik hesaplayabilirsiniz.',
                 frames: [
                   { badge: '1. KARE', title: 'Asgari Ücret & Net Maaş', desc: 'Dönem asgari ücretini kontrol edip net ücreti yazın.' },
                   { badge: '2. KARE', title: '6183 / İİK Seçimi', desc: 'SGK/Vergi (6183) veya icra (İİK m.83) kuralını seçin.' },
@@ -957,7 +957,11 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
                         if (num > 0) setMaasInput(formatTL(num));
                       }}
                       placeholder="0,00"
-                      className="form-control-custom font-mono font-bold text-sm pr-8"
+                      className={`form-control-custom font-mono font-bold text-sm pr-8 ${
+                        guideMode === 'gps_pulse' && toplamNetGelir <= 0
+                          ? 'gps-pulse-ring ring-2 ring-amber-400 border-amber-400'
+                          : ''
+                      }`}
                     />
                     <span className="absolute right-3 top-2.5 text-stone-400 font-bold text-xs pointer-events-none">₺</span>
                   </div>
