@@ -1,0 +1,131 @@
+{
+  "entities": {
+    "VisitEvent": {
+      "title": "VisitEvent",
+      "description": "Bir ziyaretçinin siteyi açtığında kaydedilen tekil oturum ziyaret kaydı.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "description": "Türkiye saatiyle YYYY-MM-DD gün anahtarı",
+          "pattern": "^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "visitorId": {
+          "type": "string",
+          "description": "Tarayıcı bazlı kalıcı anonim ziyaretçi kimliği",
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "sessionId": {
+          "type": "string",
+          "description": "Sekme/oturum bazlı kimlik",
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "host": {
+          "type": "string",
+          "description": "Ziyaretin geldiği alan adı",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Sunucu zaman damgası"
+        }
+      },
+      "required": ["dateKey", "visitorId", "sessionId", "host", "createdAt"]
+    },
+    "DailyVisitor": {
+      "title": "DailyVisitor",
+      "description": "Günlük tekil ziyaretçi kaydı (YYYY-MM-DD_visitorId).",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "description": "Türkiye saatiyle YYYY-MM-DD gün anahtarı",
+          "pattern": "^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "visitorId": {
+          "type": "string",
+          "description": "Tarayıcı bazlı kalıcı anonim ziyaretçi kimliği",
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "host": {
+          "type": "string",
+          "description": "Ziyaretin geldiği alan adı",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Sunucu zaman damgası"
+        }
+      },
+      "required": ["dateKey", "visitorId", "host", "createdAt"]
+    },
+    "CalculationEvent": {
+      "title": "CalculationEvent",
+      "description": "Kullanıcı tarafından yapılan tecil/maaş hesaplaması kaydı.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "description": "Türkiye saatiyle YYYY-MM-DD gün anahtarı",
+          "pattern": "^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "minLength": 10,
+          "maxLength": 10
+        },
+        "visitorId": {
+          "type": "string",
+          "description": "Tarayıcı bazlı kalıcı anonim ziyaretçi kimliği",
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "minLength": 8,
+          "maxLength": 64
+        },
+        "calcType": {
+          "type": "string",
+          "description": "Hesaplama türü",
+          "enum": ["tecil", "maas", "tebligat", "diger"],
+          "minLength": 3,
+          "maxLength": 20
+        },
+        "host": {
+          "type": "string",
+          "description": "İşlemin yapıldığı alan adı",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Sunucu zaman damgası"
+        }
+      },
+      "required": ["dateKey", "visitorId", "calcType", "host", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/visit_events/{eventId}": {
+      "schema": { "$ref": "#/entities/VisitEvent" },
+      "description": "Tüm ziyaret oturumu olayları (yalnızca eklenebilir; okumalar yalnızca yetkili yöneticiye açık)"
+    },
+    "/daily_visitors/{dailyId}": {
+      "schema": { "$ref": "#/entities/DailyVisitor" },
+      "description": "Günlük tekil ziyaretçi kayıtları (yalnızca eklenebilir; okumalar yalnızca yetkili yöneticiye açık)"
+    },
+    "/calculation_events/{calcId}": {
+      "schema": { "$ref": "#/entities/CalculationEvent" },
+      "description": "Yapılan hesaplama sayacı kayıtları (yalnızca eklenebilir; okumalar yalnızca yetkili yöneticiye açık)"
+    }
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   X,
   Printer,
@@ -8,6 +8,7 @@ import {
   ClipboardPaste,
   Sparkles,
   FileText,
+  FileUp,
   RefreshCw,
   Edit3,
   Plus,
@@ -30,6 +31,9 @@ import {
 import { jsPDF } from 'jspdf';
 import html2canvas from 'html2canvas';
 import { formatTL, formatDateTR, parseTL, getTodayDateTR, calculate6183, getTodayDateISO } from '../utils/calculator';
+import { extractTextFromPdf } from '../utils/pdfExtractor';
+import type { GuideDemoMode } from './TecilUygunlukAnalizi';
+import { SectionAssistantBanner, AssistantTooltipPin } from './SectionAssistantBanner';
 
 interface TaksitFormuModalProps {
   isOpen: boolean;
@@ -51,6 +55,8 @@ interface TaksitFormuModalProps {
   onPesinatModeChange?: (mode: 'taksiteGore' | 'yuzdeOn' | 'manuel') => void;
   faizOrani?: number;
   genelgeModu?: '2026-24' | 'standart';
+  guideMode?: GuideDemoMode;
+  onSelectGuideMode?: (mode: GuideDemoMode) => void;
 }
 
 export interface BorcluBilgileri {
@@ -165,6 +171,8 @@ export const TaksitFormuModal: React.FC<TaksitFormuModalProps> = ({
   onPesinatModeChange,
   faizOrani = 18,
   genelgeModu = '2026-24',
+  guideMode = 'gps_pulse',
+  onSelectGuideMode,
 }) => {
   // Form Seçimi: 'ek1' | 'ek1b' (Ek-1/a muhasebeci doldurduğu için kaldırıldı)
   const [activeForm, setActiveForm] = useState<'ek1' | 'ek1b'>('ek1');
@@ -175,8 +183,15 @@ export const TaksitFormuModal: React.FC<TaksitFormuModalProps> = ({
   // Arkalı Önlü Baskı İpucu Kutusu
   const [showDuplexTip, setShowDuplexTip] = useState(true);
 
-  // Raw paste text input
+  // Raw paste text input & PDF upload
   const [pasteText, setPasteText] = useState('');
+  const [isParsingPdfUpload, setIsParsingPdfUpload] = useState(false);
+  const [isDraggingPdf, setIsDraggingPdf] = useState(false);
+  const [pdfUploadStatus, setPdfUploadStatus] = useState<{
+    type: 'success' | 'warning' | 'error';
+    message: string;
+  } | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const [copied, setCopied] = useState(false);
   const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
   const [printNotification, setPrintNotification] = useState<string | null>(null);
@@ -911,6 +926,72 @@ export const TaksitFormuModal: React.FC<TaksitFormuModalProps> = ({
     parsePastedContent(val);
   };
 
+  const processPdfFiles = async (files: File[]) => {
+    const pdfFiles = files.filter(
+      (f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+    );
+    if (pdfFiles.length === 0) {
+      setPdfUploadStatus({
+        type: 'warning',
+        message: 'Lütfen yalnızca .pdf uzantılı belge seçin.',
+      });
+      return;
+    }
+
+    setIsParsingPdfUpload(true);
+    setPdfUploadStatus(null);
+    try {
+      const extractedParts: string[] = [];
+      let totalPages = 0;
+
+      for (const file of pdfFiles) {
+        const { text, pageCount } = await extractTextFromPdf(file);
+        if (text.trim()) {
+          extractedParts.push(text.trim());
+          totalPages += pageCount;
+        }
+      }
+
+      if (extractedParts.length === 0) {
+        setPdfUploadStatus({
+          type: 'warning',
+          message:
+            'Seçilen PDF’ten metin okunamadı (taranmış görsel PDF olabilir). Dilerseniz metni kopyalayıp kutuya yapıştırabilirsiniz.',
+        });
+        return;
+      }
+
+      const combinedNew = extractedParts.join('\n\n');
+      const finalText = pasteText.trim()
+        ? `${pasteText.trim()}\n\n${combinedNew}`
+        : combinedNew;
+
+      setPasteText(finalText);
+      parsePastedContent(finalText);
+
+      setPdfUploadStatus({
+        type: 'success',
+        message: `${pdfFiles.length} PDF (${totalPages} sayfa) okundu ve bilgiler form alanlarına aktarıldı.`,
+      });
+    } catch (err) {
+      console.error('Form PDF okuma hatası:', err);
+      setPdfUploadStatus({
+        type: 'error',
+        message: 'PDF dosyası okunurken bir hata oluştu. Lütfen geçerli bir PDF seçin.',
+      });
+    } finally {
+      setIsParsingPdfUpload(false);
+    }
+  };
+
+  const handleFormPdfInputChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (fileList.length > 0) {
+      await processPdfFiles(fileList);
+    }
+  };
+
   const loadSampleData = () => {
     const currentIslemTarihi = getIslemTarihi();
     const sample = `TCK No / Vergi Kimlik No: 12345678901
@@ -936,6 +1017,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
 
   const clearForm = () => {
     setPasteText('');
+    setPdfUploadStatus(null);
     setParsedBadges([]);
     setBorclu({
       ilMudurlugu: '',
@@ -1002,6 +1084,63 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
     return () => window.removeEventListener('afterprint', handleAfterPrint);
   }, []);
 
+  // React state (activePage: 'hepsi') DOM'a yansıyana kadar bekleyen yardımcı
+  const waitForPrintDom = () =>
+    new Promise<void>((resolve) => {
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setTimeout(resolve, 80));
+      });
+    });
+
+  // Uygulamanın derli (Vite / Tailwind v4) CSS kurallarını çevrimdışı/izole baskı için topla
+  const collectAppCss = (): string => {
+    const chunks: string[] = [];
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        const rules = sheet.cssRules;
+        if (rules) {
+          chunks.push(
+            Array.from(rules)
+              .map((r) => r.cssText)
+              .join('\n')
+          );
+          continue;
+        }
+      } catch {
+        // Cross-origin CSS
+      }
+      if (sheet.href) {
+        chunks.push(`@import url("${sheet.href}");`);
+      }
+    }
+    return chunks.join('\n');
+  };
+
+  // html2canvas@1.4.1 oklch/oklab/color-mix desteklemediği için güvenli RGB/Hex dönüştürücü
+  const resolveModernColorToRgb = (cssColor: string): string => {
+    try {
+      const c = document.createElement('canvas');
+      c.width = 1;
+      c.height = 1;
+      const ctx = c.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = '#000000';
+        ctx.fillStyle = cssColor;
+        const parsed = ctx.fillStyle;
+        if (parsed && !/oklch|oklab|\blab\(/i.test(parsed)) {
+          return parsed;
+        }
+        ctx.fillRect(0, 0, 1, 1);
+        const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+        return a === 255 ? `rgb(${r},${g},${b})` : `rgba(${r},${g},${b},${(a / 255).toFixed(3)})`;
+      }
+    } catch {
+      // fallback
+    }
+    return '#111827';
+  };
+
   // Standart A4 Yazdırma HTML'ini Oluştur
   const buildPrintHtml = () => {
     const formElement = document.getElementById('printable-form-container');
@@ -1012,13 +1151,15 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
     // Yazdırılmayacak buton ve kılavuzları klondan temizle
     clone.querySelectorAll('.no-print').forEach((el) => el.remove());
 
-    // Dış kapsayıcının ekran tasarım gölgelerini ve devasa dolgularını kaldır
+    // Dış kapsayıcının ekran tasarım gölgelerini, boşluklarını ve dolgusunu kaldır
     clone.style.padding = '0';
     clone.style.margin = '0 auto';
     clone.style.border = 'none';
     clone.style.boxShadow = 'none';
     clone.style.maxWidth = '190mm';
     clone.style.width = '100%';
+    clone.style.background = '#ffffff';
+    clone.style.color = '#000000';
 
     // Ek-1 / Ek-1/b 2. sayfasındaki ekran ayracı kesikli çizgiyi baskıda kaldır
     const page2El = clone.querySelector<HTMLElement>('#form-print-page-2');
@@ -1028,7 +1169,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
       page2El.style.marginTop = '0';
     }
 
-    // Inputları temiz metin span öğelerine dönüştür (taşmaları engeller)
+    // Inputları temiz metin span öğelerine dönüştür (taşmaları ve kesilmeleri engeller)
     const originalInputs = formElement.querySelectorAll<HTMLInputElement>('input');
     const cloneInputs = clone.querySelectorAll<HTMLInputElement>('input');
     originalInputs.forEach((inp, i) => {
@@ -1038,12 +1179,19 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
         span.textContent = val || ' ';
         span.className = cloneInputs[i].className;
         span.style.cssText = cloneInputs[i].style.cssText;
-        
+
         const isInTable = cloneInputs[i].closest('td') !== null;
+        const isTransparentField = cloneInputs[i].className.includes('border-transparent');
         if (isInTable) {
           span.style.borderBottom = 'none';
           span.style.display = 'block';
           span.style.width = '100%';
+          span.style.whiteSpace = 'normal';
+          span.style.wordBreak = 'break-word';
+          span.style.height = 'auto';
+        } else if (isTransparentField && !val.trim()) {
+          span.style.borderBottom = 'none';
+          span.style.display = 'block';
         } else {
           span.style.borderBottom = '1px solid black';
           span.style.display = 'inline-block';
@@ -1055,6 +1203,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
       }
     });
 
+    const appCss = collectAppCss();
     const title = `SGK_${activeForm.toUpperCase()}_${borclu.unvan ? borclu.unvan.substring(0, 20) : 'Tecil_Formu'}`;
 
     return `<!DOCTYPE html>
@@ -1062,7 +1211,9 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
 <head>
   <meta charset="utf-8">
   <title>${title}</title>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css">
+  <style>
+    ${appCss}
+  </style>
   <style>
     @page {
       size: A4 portrait;
@@ -1072,13 +1223,27 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
       box-sizing: border-box;
     }
     html, body {
-      font-family: 'Times New Roman', Times, serif;
+      font-family: 'Times New Roman', Times, serif !important;
       background: #ffffff !important;
       color: #000000 !important;
-      margin: 0;
-      padding: 0;
-      -webkit-print-color-adjust: exact;
-      print-color-adjust: exact;
+      margin: 0 !important;
+      padding: 0 !important;
+      min-height: 0 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    #printable-form-container {
+      padding: 0 !important;
+      margin: 0 auto !important;
+      border: none !important;
+      box-shadow: none !important;
+      background: #ffffff !important;
+      color: #000000 !important;
+      max-width: 190mm !important;
+      width: 100% !important;
+    }
+    #printable-form-container > div {
+      margin: 0 !important;
     }
     table {
       border-collapse: collapse;
@@ -1087,42 +1252,33 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
     th, td {
       border: 1px solid #000000 !important;
     }
-    /* Sayfa 1 (Ön Sayfa): Kesinlikle 1 tam sayfaya sığdırılır, 2. sayfaya ASLA taşmaz */
+    #printable-form-container table td span {
+      border-bottom: none !important;
+    }
+    /* Sayfa 1 (Ön Sayfa): 1 tam A4 sayfasına sığdırılır */
     #form-print-page-1 {
-      page-break-after: always !important;
-      break-after: page !important;
       page-break-inside: avoid !important;
       break-inside: avoid !important;
       box-sizing: border-box !important;
-      max-height: 280mm !important;
+      max-height: 278mm !important;
       overflow: hidden !important;
       margin: 0 !important;
       padding: 0 !important;
       border: none !important;
+      background: #ffffff !important;
     }
-    /* Sayfa 2 (Arka Sayfa): Daima yeni sayfada başlar (arkalı önlü çift taraflı baskı için 2. sayfaya oturur) */
-    #form-print-page-2 {
+    /* Sayfa 2 (Arka Sayfa): Sadece Sayfa 1 hemen önündeyse yeni sayfadan başlar (boş ara sayfa / tek sayfa boşluk atmaz) */
+    #form-print-page-1 + #form-print-page-2 {
       page-break-before: always !important;
       break-before: page !important;
-      page-break-inside: avoid !important;
-      break-inside: avoid !important;
+      margin-top: 0 !important;
+    }
+    #form-print-page-2 {
       box-sizing: border-box !important;
-      max-height: 280mm !important;
-      overflow: hidden !important;
       margin: 0 !important;
       padding: 0 !important;
       border-top: none !important;
-    }
-    .page-break-before {
-      page-break-before: always !important;
-      break-before: page !important;
-    }
-    .page-break-after {
-      page-break-after: always !important;
-      break-after: page !important;
-    }
-    .no-print {
-      display: none !important;
+      background: #ffffff !important;
     }
     @media print {
       .no-print {
@@ -1136,11 +1292,12 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
       .print-wrapper {
         padding: 0 !important;
         margin: 0 !important;
+        max-width: 100% !important;
       }
     }
   </style>
 </head>
-<body class="bg-gray-100 print:bg-white text-black print:p-0">
+<body class="bg-white text-black">
   <div class="no-print max-w-3xl mx-auto my-4 p-3 bg-teal-50 border border-teal-300 rounded-xl flex items-center justify-between text-xs text-teal-900 shadow">
     <div class="flex items-center gap-2">
       <span class="text-lg">🖨️</span>
@@ -1158,7 +1315,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
       setTimeout(function() {
         window.focus();
         window.print();
-      }, 350);
+      }, 200);
     });
   </script>
 </body>
@@ -1166,8 +1323,11 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
   };
 
   // Doğrudan Aç ve Yazdır (Yeni Sekme & Blob URL Motoru)
-  const handlePrintNewTab = () => {
-    setActivePage('hepsi');
+  const handlePrintNewTab = async () => {
+    if (activePage !== 'hepsi') {
+      setActivePage('hepsi');
+      await waitForPrintDom();
+    }
     const html = buildPrintHtml();
     if (!html) return;
 
@@ -1181,7 +1341,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
       if (win) {
         opened = true;
         setShowPrintPrompt(false);
-        setPrintNotification('🖨️ Yazdırma sayfası yeni sekmede doğrudan açıldı!');
+        setPrintNotification('🖨️ Arkalı önlü yazdırma sayfası yeni sekmede açıldı!');
         setTimeout(() => setPrintNotification(null), 4000);
       }
     } catch (e) {
@@ -1199,8 +1359,10 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
     setIsGeneratingPdf(true);
     setPrintNotification('A4 Çift Taraflı PDF hazırlanıyor, lütfen bekleyin...');
     try {
-      setActivePage('hepsi');
-      await new Promise((r) => setTimeout(r, 200));
+      if (activePage !== 'hepsi') {
+        setActivePage('hepsi');
+        await waitForPrintDom();
+      }
 
       const formElement = document.getElementById('printable-form-container');
       if (!formElement) throw new Error('Form öğesi bulunamadı');
@@ -1219,6 +1381,19 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
       const margin = 10;
       const printableWidth = pageWidth - margin * 2;
 
+      // Tailwind v4 oklch/oklab/color-mix kurallarını html2canvas'ın anlayacağı RGB/hex'e dönüştür
+      const colorCache = new Map<string, string>();
+      const safeCss = collectAppCss()
+        .replace(/@supports[^{]+\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/gi, '')
+        .replace(/(?:oklch|oklab)\([^)]+\)/gi, (match) => {
+          const hit = colorCache.get(match);
+          if (hit) return hit;
+          const conv = resolveModernColorToRgb(match);
+          colorCache.set(match, conv);
+          return conv;
+        })
+        .replace(/color-mix\([^;{}]+\)+/gi, 'transparent');
+
       const renderSection = async (el: HTMLElement) => {
         return await html2canvas(el, {
           scale: 2,
@@ -1226,6 +1401,28 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
           backgroundColor: '#ffffff',
           logging: false,
           onclone: (clonedDoc) => {
+            clonedDoc.documentElement.classList.remove('dark');
+            clonedDoc.documentElement.removeAttribute('data-theme');
+            clonedDoc.querySelectorAll('link[rel="stylesheet"], style').forEach((n) => n.remove());
+
+            const styleTag = clonedDoc.createElement('style');
+            styleTag.textContent = `
+              ${safeCss}
+              html, body { background: #ffffff !important; color: #000000 !important; }
+              #printable-form-container, #form-print-page-1, #form-print-page-2 {
+                background: #ffffff !important;
+                color: #000000 !important;
+                box-shadow: none !important;
+                border-top: none !important;
+              }
+              #printable-form-container .bg-gray-100 { background-color: #f3f4f6 !important; }
+              #printable-form-container .text-gray-500 { color: #6b7280 !important; }
+              #printable-form-container .text-gray-700 { color: #374151 !important; }
+              #printable-form-container .border-gray-300 { border-color: #d1d5db !important; }
+              #printable-form-container .no-print { display: none !important; }
+            `;
+            clonedDoc.head.appendChild(styleTag);
+
             const originalInputs = document.querySelectorAll<HTMLInputElement>('#printable-form-container input');
             const clonedInputs = clonedDoc.querySelectorAll<HTMLInputElement>('#printable-form-container input');
             clonedInputs.forEach((clonedInput, i) => {
@@ -1236,15 +1433,24 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
               span.className = clonedInput.className;
               span.style.cssText = clonedInput.style.cssText;
               const isInTable = clonedInput.closest('td') !== null;
+              const isTransparentField = clonedInput.className.includes('border-transparent');
               if (isInTable) {
                 span.style.borderBottom = 'none';
                 span.style.display = 'block';
                 span.style.width = '100%';
+                span.style.whiteSpace = 'normal';
+                span.style.wordBreak = 'break-word';
+                span.style.height = 'auto';
+              } else if (isTransparentField && !val.trim()) {
+                span.style.borderBottom = 'none';
+                span.style.display = 'block';
               } else {
                 span.style.borderBottom = '1px solid black';
                 span.style.display = 'inline-block';
                 span.style.minWidth = '20px';
               }
+              span.style.padding = '0 2px';
+              span.style.lineHeight = '1.2';
               clonedInput.parentNode?.replaceChild(span, clonedInput);
             });
           },
@@ -1279,50 +1485,80 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
     }
   };
 
-  // Arkalı Önlü Yazdır (Doğrudan Yazdırma Ekranı)
-  const handlePrint = (forceAllPages: boolean = false) => {
-    if (forceAllPages) {
+  // Arkalı Önlü / Tek Sayfa Yazdır (Önce izole sekme veya gizli A4 yazdırma çerçevesi)
+  const handlePrint = async (forceAllPages: boolean = false) => {
+    if (forceAllPages && activePage !== 'hepsi') {
       setActivePage('hepsi');
+      await waitForPrintDom();
     }
-    document.body.classList.add('body-printing-taksit-form');
 
-    // Standart yazdırma HTML'ini oluştur ve yeni sekmede doğrudan başlat
     const html = buildPrintHtml();
-    if (html) {
-      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      setPrintBlobUrl(url);
+    if (!html) return;
 
-      let opened = false;
-      try {
-        const win = window.open(url, '_blank');
-        if (win) {
-          opened = true;
-          setShowPrintPrompt(false);
-          setPrintNotification('🖨️ Yazdırma sayfası yeni sekmede doğrudan açıldı!');
-          setTimeout(() => setPrintNotification(null), 4000);
-        }
-      } catch (e) {
-        console.warn('Popup açılamadı:', e);
-      }
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    setPrintBlobUrl(url);
 
-      if (!opened) {
-        setShowPrintPrompt(true);
-        setPrintNotification('Tarayıcınız açılır pencereyi engelledi. Doğrudan yazdırmak için aşağıdaki "🌐 Yazdırma Ekranını Aç" butonuna tıklayınız.');
-      }
-    }
-
-    // Yerel pencere yazdırmayı da tetikle (izinli ortamlar için)
+    // 1. Yol: İzole temiz A4 sekmesinde doğrudan yazdır (çift yazdırma çakışması yapmaz)
+    let opened = false;
     try {
-      window.focus();
-      window.print();
-    } catch (err) {
-      console.warn('Yerel print çağrılamadı:', err);
+      const win = window.open(url, '_blank');
+      if (win) {
+        opened = true;
+        setShowPrintPrompt(false);
+        setPrintNotification(
+          forceAllPages
+            ? '🖨️ Arkalı önlü yazdırma sayfası açıldı!'
+            : '🖨️ Tek sayfa yazdırma penceresi açıldı!'
+        );
+        setTimeout(() => setPrintNotification(null), 4000);
+        return;
+      }
+    } catch (e) {
+      console.warn('Popup açılamadı:', e);
     }
 
-    setTimeout(() => {
-      document.body.classList.remove('body-printing-taksit-form');
-    }, 2500);
+    // 2. Yol: Popup engellendiyse gizli temiz iframe üzerinden yazdırmayı dene + yeni sekme butonunu da hazır tut
+    if (!opened) {
+      setShowPrintPrompt(true);
+      try {
+        const iframe = document.createElement('iframe');
+        iframe.style.position = 'fixed';
+        iframe.style.right = '0';
+        iframe.style.bottom = '0';
+        iframe.style.width = '0';
+        iframe.style.height = '0';
+        iframe.style.border = '0';
+        iframe.style.visibility = 'hidden';
+        document.body.appendChild(iframe);
+
+        const doc = iframe.contentWindow?.document;
+        if (doc) {
+          doc.open();
+          doc.write(html);
+          doc.close();
+          setTimeout(() => {
+            try {
+              iframe.contentWindow?.focus();
+              iframe.contentWindow?.print();
+            } catch {
+              // Iframe sandbox engeli durumunda yukarıdaki Yeni Sekmede Aç banner'ı zaten aktif
+            } finally {
+              setTimeout(() => {
+                if (iframe.parentNode) {
+                  document.body.removeChild(iframe);
+                }
+              }, 5000);
+            }
+          }, 250);
+        }
+      } catch {
+        // Fallback banner handles it
+      }
+      setPrintNotification(
+        'Yazdırma penceresi açılmazsa aşağıdaki "🌐 Yazdırma Ekranını Doğrudan Aç" butonuna tıklayınız.'
+      );
+    }
   };
 
   // Word (.doc) İndirme
@@ -1389,6 +1625,15 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
     setTimeout(() => setCopied(false), 2000);
   };
 
+  const hasDebtorIdentity = Boolean(
+    borclu.unvan.trim() || borclu.tcknVkn.trim() || borclu.sigortaNo.trim()
+  );
+  const shouldPulseUploadOrPaste =
+    guideMode === 'gps_pulse' && !hasDebtorIdentity && !pasteText.trim();
+  const shouldPulseParseButton =
+    guideMode === 'gps_pulse' && !hasDebtorIdentity && Boolean(pasteText.trim());
+  const shouldPulsePrintButton = guideMode === 'gps_pulse' && hasDebtorIdentity;
+
   const renderBottomBar = () => (
     <div
       className="no-print p-3 sm:px-6 border-t flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0"
@@ -1451,7 +1696,9 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
         {/* 3. Arkalı Önlü Yazdır */}
         <button
           onClick={() => handlePrint(true)}
-          className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+          className={`px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer ${
+            shouldPulsePrintButton ? 'ring-4 ring-amber-400 animate-pulse shadow-lg' : ''
+          }`}
           title="Tarayıcının yerel yazdırma penceresini açar (Iframe engeli varsa otomatik yeni sekmede başlatır)"
         >
           <Printer className="w-4 h-4" />
@@ -1463,27 +1710,72 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
 
   const renderFormContent = () => (
     <>
-      {/* Arkalı Önlü Baskı Rehberi */}
-          {showDuplexTip && (
-            <div className="no-print p-3.5 rounded-2xl bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-900/50 flex items-start justify-between gap-3 text-teal-900 dark:text-teal-200">
-              <div className="flex items-start gap-2.5">
-                <HelpCircle className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
-                <div className="text-[11px] leading-relaxed">
-                  <span className="font-bold">📄 Arkalı Önlü (Çift Taraflı) Yazdırma Kılavuzu:</span>
-                  <p className="mt-0.5">
-                    Sağ alttaki <strong>"🖨️ Arkalı Önlü Yazdır"</strong> butonuna bastığınızda yazdırma ekranı açılır. Tarayıcınız veya iframe ortamı doğrudan yazdırmayı engellerse otomatik olarak <strong>"🌐 Yeni Sekmede Aç"</strong> penceresi devreye girer. Ayrıca doğrudan <strong>"📥 PDF Olarak İndir"</strong> butonuna basarak çift taraflı A4 PDF dosyanızı tek tıkla cihazınıza indirebilirsiniz.
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowDuplexTip(false)}
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
-                title="Kapat"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          )}
+      <SectionAssistantBanner
+        sectionId="taksit_form"
+        guideMode={guideMode}
+        onSelectGuideMode={onSelectGuideMode}
+        classicBadge="EK-1 & EK-1/B ASİSTANI"
+        classicText={
+          activeForm === 'ek1'
+            ? 'Resmî Ek-1 Formundasınız: Kâğıt üzerindeki kutulara doğrudan tıklayıp düzenleyebilir, metin yapıştırabilir veya PDF Yükle butonuyla belgeden bilgileri otomatik çekebilirsiniz. 48 ay ve altında yalnız Ek-1 yeterlidir.'
+            : 'Ek-1/b Mali Durum Bildirim Formundasınız (≤ 900.000 TL borç + >48 ay vade). Kasa, banka ve alacak kalemlerini doğrudan tablo içine yazabilirsiniz; likidite otomatik hesaplanır.'
+        }
+        gpsText={
+          activeForm === 'ek1'
+            ? shouldPulseUploadOrPaste
+              ? '1. Adım: Parlayan 📄 PDF Belge Yükle kutusundan PDF seçin veya sağdaki Metin Yapıştırma Alanına borçlu bilgisini yapıştırın.'
+              : shouldPulseParseButton
+              ? '2. Adım: Parlayan ⚡ Akıllı Ayrıştır ve Forma Aktar butonuna tıklayarak bilgileri forma aktarın.'
+              : 'Form alanları doldu! Kâğıt üzerindeki kutuları kontrol edip parlayan 🖨️ Arkalı Önlü Yazdır butonuna basın.'
+            : 'Ek-1/b kasa, banka ve borç kalemlerini girip parlayan 🖨️ Arkalı Önlü Yazdır butonundan çift taraflı yazdırın.'
+        }
+        gpsBadge={
+          shouldPulseUploadOrPaste
+            ? '1. Adım: Veri Girin'
+            : shouldPulseParseButton
+            ? '2. Adım: Forma Aktar'
+            : activeForm === 'ek1'
+            ? 'Ek-1 Hazır ✓'
+            : 'Ek-1/b Hazır ✓'
+        }
+        gpsCompleted={hasDebtorIdentity}
+        stripTitle="3 Karede Resmî SGK Formu"
+        stripFrames={[
+          {
+            badge: '1. KARE',
+            title: 'Yapıştır veya PDF Yükle',
+            desc: 'Kutuya metin yapıştırın, PDF belge yükleyin ya da dönem dökümünden otomatik gelsin.',
+          },
+          {
+            badge: '2. KARE',
+            title: 'Kâğıt Üzerinde Düzenle',
+            desc: 'Ek-1 ön/arka sayfa ve taksit satırlarına doğrudan tıklayarak düzeltin.',
+          },
+          {
+            badge: '3. KARE',
+            title: 'Arkalı Önlü Yazdır / PDF',
+            desc: 'Alt bardan tek tıkla resmi A4 arkalı önlü PDF indirin veya yazdırın.',
+          },
+        ]}
+        voiceText="Resmî SGK Taksit Formları bölümündesiniz. Ek-1 Başvuru Formu ve Ek-1 b Mali Durum Bildirim Formunu metin yapıştırarak, PDF belge yükleyerek veya doğrudan kâğıt üzerinde düzenleyip arkalı önlü yazdırabilirsiniz."
+        sgkMap={{
+          portalTitle: 'SGK Başvuru Formu Kullanım Kuralı (2026/24)',
+          menuPath: ['Talep Türüne Göre Belge Seçimi', '≤ 48 Ay: Yalnızca Ek-1 Talep Formu', '> 48 Ay & > 900.000 TL: Ek-1 + Ek-1/a (SMMM/YMM)'],
+          targetItem: '> 48 Ay & ≤ 900.000 TL: Ek-1 + Ek-1/b (Beyan)',
+          checkTitle: 'Baskı Kontrolü:',
+          checkLines: [
+            'Ön ve arka sayfa birlikte basılır (Arkalı Önlü)',
+            'İmza, tarih ve SGM adı alt kısımda yer alır',
+            'Ek-1 arka sayfadaki eski likidite oranları 2026/24’te uygulanmaz',
+          ],
+        }}
+        smartDropbox={{
+          title: 'Metni Yapıştırıp veya PDF Yükleyip Formu Doldur',
+          desc: 'SGK borç bilgisini veya firma ünvan/adres/VKN metnini yapıştırın ya da PDF seçerek tek tıkla Ek-1 alanlarına dağıtın.',
+          buttonLabel: '📄 PDF Seç ve Doldur',
+          onAction: () => pdfInputRef.current?.click(),
+        }}
+      />
 
           {/* Doğrudan Yazdırma Ekranı Açma Bildirimi (Açılır pencere engeli durumunda) */}
           {showPrintPrompt && printBlobUrl && (
@@ -1511,44 +1803,170 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
           )}
 
           {/* ============================================================== */}
-          {/* 1. AKILLI YAPIŞTIRMA & HIZLI MANUEL GİRİŞ BÖLÜMÜ                */}
+          {/* 1. AKILLI YAPIŞTIRMA & PDF YÜKLEME BÖLÜMÜ (İLK BAKIŞTA BELİRGİN) */}
           {/* ============================================================== */}
           <div
-            className="no-print p-4 rounded-2xl border space-y-3"
+            onDragOver={(e) => {
+              if (e.dataTransfer?.types?.includes('Files')) {
+                e.preventDefault();
+                setIsDraggingPdf(true);
+              }
+            }}
+            onDragLeave={() => setIsDraggingPdf(false)}
+            onDrop={async (e) => {
+              const droppedFiles = Array.from(e.dataTransfer?.files || []);
+              if (droppedFiles.length > 0) {
+                e.preventDefault();
+                setIsDraggingPdf(false);
+                await processPdfFiles(droppedFiles);
+              } else {
+                setIsDraggingPdf(false);
+              }
+            }}
+            className={`no-print p-4 sm:p-5 rounded-2xl border-2 space-y-3.5 shadow-sm transition-colors ${
+              isDraggingPdf
+                ? 'border-teal-500 ring-4 ring-teal-500/20 bg-teal-500/5'
+                : 'border-teal-500/35'
+            }`}
             style={{
               backgroundColor: 'var(--bg-elevated)',
-              borderColor: 'var(--primary-400)',
             }}
           >
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <label className="font-extrabold text-sm flex items-center gap-2 text-teal-800 dark:text-teal-300">
-                <ClipboardPaste className="w-4 h-4 text-teal-600" />
-                <span>Borçlu Bilgilerini Buraya Yapıştırın (Akıllı Ayrıştırma)</span>
-              </label>
+            <input
+              ref={pdfInputRef}
+              type="file"
+              accept=".pdf,application/pdf"
+              multiple
+              onChange={handleFormPdfInputChange}
+              className="hidden"
+            />
 
+            {/* Üst Başlık */}
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div className="flex items-center gap-2">
+                <div className="p-1.5 rounded-xl bg-teal-600 text-white shadow-xs">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="font-black text-sm text-slate-900 dark:text-slate-100">
+                    Formu Hızlı Doldurun: PDF Belge Yükleyin veya Metin Yapıştırın
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Yüklediğiniz PDF ya da yapıştırdığınız metindeki tüm borçlu ve borç bilgileri Ek-1 / Ek-1/b alanlarına otomatik dağılır.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* İki Belirgin Ana Giriş Alanı: Sol = PDF Yükle Dropzone | Sağ = Metin Yapıştırma Kutusu */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-stretch">
+              {/* Sol: Belirgin PDF Yükleme Alanı */}
+              <button
+                type="button"
+                disabled={isParsingPdfUpload}
+                onClick={() => pdfInputRef.current?.click()}
+                className={`lg:col-span-4 rounded-2xl border-2 border-dashed p-4 flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer group active:scale-[0.99] disabled:opacity-60 ${
+                  isDraggingPdf
+                    ? 'border-teal-500 bg-teal-50 dark:bg-teal-950/40'
+                    : 'border-rose-400 dark:border-rose-500/60 bg-rose-50/75 dark:bg-rose-950/25 hover:bg-rose-100/80 dark:hover:bg-rose-950/40 hover:border-rose-500'
+                } ${shouldPulseUploadOrPaste ? 'ring-4 ring-amber-400 animate-pulse shadow-lg' : ''}`}
+                title="e-Devlet, SGK dökümü, ödeme emri, vergi levhası veya dilekçe PDF dosyasını seçip bilgilerini doğrudan forma çeker"
+              >
+                <div className="w-11 h-11 rounded-2xl bg-rose-600 group-hover:bg-rose-500 text-white flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+                  {isParsingPdfUpload ? (
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  ) : (
+                    <FileUp className="w-5 h-5" />
+                  )}
+                </div>
+                <div className="space-y-0.5">
+                  <div className="text-xs sm:text-sm font-black text-rose-900 dark:text-rose-200">
+                    {isParsingPdfUpload ? 'PDF Okunuyor...' : '📄 PDF Belge Yükle'}
+                  </div>
+                  <p className="text-[11px] text-rose-700 dark:text-rose-300/90 leading-snug max-w-[230px]">
+                    Tıklayıp PDF seçin veya dosyayı buraya sürükleyip bırakın
+                  </p>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full bg-white/90 dark:bg-slate-900/70 border border-rose-300 dark:border-rose-700 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                  SGK Dökümü • Vergi Levhası • Ödeme Emri
+                </span>
+              </button>
+
+              {/* Sağ: Belirgin Metin Yapıştırma Alanı */}
+              <div
+                className={`lg:col-span-8 rounded-2xl border-2 border-teal-500/45 bg-teal-50/40 dark:bg-teal-950/20 p-3 flex flex-col justify-between gap-2.5 transition-all ${
+                  shouldPulseUploadOrPaste ? 'ring-4 ring-amber-400 animate-pulse shadow-lg' : ''
+                }`}
+              >
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                  <label className="font-black text-xs sm:text-sm flex items-center gap-1.5 text-teal-900 dark:text-teal-200">
+                    <ClipboardPaste className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+                    <span>Metin Yapıştırma Alanı (Ctrl + V)</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => parsePastedContent(pasteText)}
+                    className={`px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer active:scale-95 ${
+                      shouldPulseParseButton ? 'ring-4 ring-amber-400 animate-pulse shadow-lg' : ''
+                    }`}
+                    title="Yapıştırılan metni yüksek hassasiyetle analiz ederek form alanlarına dağıtır ve kelimeleri tamamlar"
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>⚡ Akıllı Ayrıştır ve Forma Aktar</span>
+                  </button>
+                </div>
+
+                <textarea
+                  value={pasteText}
+                  onChange={(e) => handlePasteChange(e.target.value)}
+                  placeholder="e-Devlet, MOSİP, Excel, ödeme emri, SGK dönem dökümü, dilekçe veya e-postadan kopyaladığınız metni buraya yapıştırın... TCKN/VKN, Borç Tutarı, Taksit, Peşinat, Sicil No, Ünvan, Vergi Dairesi, Adres ve Telefon otomatik doldurulur."
+                  rows={4}
+                  className="w-full p-3 rounded-xl border-2 border-teal-500/40 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 font-mono text-xs focus:border-teal-600 focus:ring-2 focus:ring-teal-500/30 focus:outline-none shadow-inner"
+                />
+              </div>
+            </div>
+
+            {pdfUploadStatus && (
+              <div
+                className={`p-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between gap-2 ${
+                  pdfUploadStatus.type === 'success'
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                    : pdfUploadStatus.type === 'warning'
+                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-700 dark:text-amber-300'
+                    : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                }`}
+              >
+                <span>{pdfUploadStatus.message}</span>
+                <button
+                  type="button"
+                  onClick={() => setPdfUploadStatus(null)}
+                  className="p-0.5 rounded hover:bg-black/10 cursor-pointer shrink-0"
+                  title="Bildirimi Kapat"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {/* İkincil Hızlı Yardımcı Araçlar Satırı */}
+            <div className="flex items-center justify-between flex-wrap gap-1.5 pt-1 border-t" style={{ borderColor: 'var(--border-primary)' }}>
+              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                Hızlı Tamamlama &amp; Araçlar:
+              </span>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <button
                   type="button"
-                  onClick={() => parsePastedContent(pasteText)}
-                  className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition-all cursor-pointer active:scale-95"
-                  title="Yapıştırılan metni yüksek hassasiyetle analiz ederek form alanlarına dağıtır ve kelimeleri tamamlar"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>⚡ Akıllı Ayrıştır ve Forma Aktar</span>
-                </button>
-                <button
-                  type="button"
                   onClick={autoCompleteAllFields}
-                  className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1.5 shadow-sm transition-all cursor-pointer active:scale-95"
+                  className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] flex items-center gap-1 shadow-xs transition-all cursor-pointer active:scale-95"
                   title="Mevcut formdaki eksik kelimeleri, ilçe-il eşleşmesini, Vergi Dairesi ekini ve SGK sicil bloklarını otomatik tamamlar"
                 >
-                  <Wand2 className="w-3.5 h-3.5" />
+                  <Wand2 className="w-3 h-3" />
                   <span>✨ Kelimeleri Tamamla</span>
                 </button>
                 <button
                   type="button"
                   onClick={applyMinimumPesinat}
-                  className="px-2.5 py-1.5 rounded-lg border border-amber-500/50 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg border border-amber-500/50 text-amber-700 dark:text-amber-300 hover:bg-amber-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
                   title="İsteğe bağlı olarak borcun %10'unu peşinat olarak uygular"
                 >
                   <Coins className="w-3 h-3 text-amber-600" />
@@ -1557,7 +1975,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                 <button
                   type="button"
                   onClick={copyWorkAddressToHome}
-                  className="px-2.5 py-1.5 rounded-lg border border-indigo-500/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg border border-indigo-500/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
                   title="İşyeri adresini ikametgâh adresine kopyalayarak tamamlar"
                 >
                   <MapPin className="w-3 h-3 text-indigo-600" />
@@ -1566,7 +1984,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                 <button
                   type="button"
                   onClick={applyTodayDate}
-                  className="px-2.5 py-1.5 rounded-lg border border-sky-500/40 text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg border border-sky-500/40 text-sky-700 dark:text-sky-300 hover:bg-sky-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
                   title="Bugünün resmi başvuru tarihini forma yazar"
                 >
                   <Calendar className="w-3 h-3 text-sky-600" />
@@ -1575,32 +1993,20 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                 <button
                   type="button"
                   onClick={loadSampleData}
-                  className="px-2.5 py-1.5 rounded-lg border border-teal-500/40 text-teal-700 dark:text-teal-300 hover:bg-teal-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg border border-teal-500/40 text-teal-700 dark:text-teal-300 hover:bg-teal-500/10 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
                 >
                   <span>Örnek Yükle</span>
                 </button>
                 <button
                   type="button"
                   onClick={clearForm}
-                  className="px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-slate-600 dark:text-slate-300 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                  className="px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 hover:bg-slate-500/10 text-slate-600 dark:text-slate-300 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
                 >
-                  <RefreshCw className="w-3.5 h-3.5" />
+                  <RefreshCw className="w-3 h-3" />
                   <span>Temizle</span>
                 </button>
               </div>
             </div>
-
-            <textarea
-              value={pasteText}
-              onChange={(e) => handlePasteChange(e.target.value)}
-              placeholder="e-Devlet, MOSİP, Excel, ödeme emri, SGK dönem dökümü, dilekçe veya e-postadan kopyaladığınız metni buraya yapıştırın. TCKN/VKN, Borç Tutarı, Taksit Sayısı, Peşinat, Sicil No, Ünvan, Vergi Dairesi, Adres, Telefon vb. anında yüksek hassasiyetle ayrıştırılarak ve kelimeleri tamamlanarak resmî formlara doldurulur..."
-              rows={3}
-              className="w-full p-2.5 rounded-xl border font-mono text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
-              style={{
-                backgroundColor: 'var(--bg-input)',
-                borderColor: 'var(--border-primary)',
-              }}
-            />
 
             {/* Manuel Düzenlenebilir Ana Değerler Çubuğu */}
             <div className="p-3 rounded-xl border space-y-2 bg-slate-500/5" style={{ borderColor: 'var(--border-primary)' }}>
@@ -1844,6 +2250,28 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
             </div>
           </div>
 
+          {/* Arkalı Önlü Baskı Rehberi (Form önizlemesinin hemen üstünde) */}
+          {showDuplexTip && (
+            <div className="no-print p-3 rounded-2xl bg-teal-50 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-900/50 flex items-start justify-between gap-3 text-teal-900 dark:text-teal-200">
+              <div className="flex items-start gap-2.5">
+                <HelpCircle className="w-4 h-4 text-teal-600 shrink-0 mt-0.5" />
+                <div className="text-[11px] leading-relaxed">
+                  <span className="font-bold">📄 Arkalı Önlü (Çift Taraflı) Yazdırma Kılavuzu:</span>
+                  <p className="mt-0.5">
+                    Sağ alttaki <strong>"🖨️ Arkalı Önlü Yazdır"</strong> butonuna bastığınızda yazdırma ekranı açılır. Tarayıcınız veya iframe ortamı doğrudan yazdırmayı engellerse otomatik olarak <strong>"🌐 Yeni Sekmede Aç"</strong> penceresi devreye girer. Ayrıca doğrudan <strong>"📥 PDF Olarak İndir"</strong> butonuna basarak çift taraflı A4 PDF dosyanızı tek tıkla cihazınıza indirebilirsiniz.
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowDuplexTip(false)}
+                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1"
+                title="Kapat"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+
           {/* ============================================================== */}
           {/* 2. FORM VE SAYFA SEÇİM KONTROLLERİ                               */}
           {/* ============================================================== */}
@@ -1961,7 +2389,9 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
               <button
                 type="button"
                 onClick={() => handlePrint(true)}
-                className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs flex items-center gap-1 shadow-sm transition-colors cursor-pointer"
+                className={`px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-black text-xs flex items-center gap-1 shadow-sm transition-colors cursor-pointer ${
+                  shouldPulsePrintButton ? 'ring-4 ring-amber-400 animate-pulse shadow-lg' : ''
+                }`}
                 title="Ek-1 veya Ek-1/b formunun hem ön hem arka sayfasını arkalı önlü yazdırır"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -2428,7 +2858,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
 
                 {/* --- EK-1 SAYFA 2 / 2 (ARKA SAYFA) --- */}
                 {(activePage === 'sayfa2' || activePage === 'hepsi') && (
-                  <div id="form-print-page-2" className="space-y-2 text-[10.5px] sm:text-[11px] leading-snug pt-3 sm:pt-4 border-t-2 border-dashed border-gray-300 page-break-before p-1 sm:p-2 bg-white">
+                  <div id="form-print-page-2" className="space-y-2 text-[10.5px] sm:text-[11px] leading-snug pt-3 sm:pt-4 border-t-2 border-dashed border-gray-300 p-1 sm:p-2 bg-white">
                     <div className="flex justify-between items-start font-bold">
                       <span className="text-gray-500 font-sans text-[10px]">2/2</span>
                       <span className="text-xs">Ek-1 Arka Sayfa</span>
@@ -3003,7 +3433,7 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
 
                 {/* --- EK-1/B SAYFA 2 / 2 (ARKA SAYFA - ALACAKLAR, BORÇLAR VE BANKA DÖKÜMÜ) --- */}
                 {(activePage === 'sayfa2' || activePage === 'hepsi') && (
-                  <div id="form-print-page-2" className="space-y-2 text-[10.5px] sm:text-[11px] leading-snug pt-3 sm:pt-4 border-t-2 border-dashed border-gray-300 page-break-before p-1 sm:p-2 bg-white">
+                  <div id="form-print-page-2" className="space-y-2 text-[10.5px] sm:text-[11px] leading-snug pt-3 sm:pt-4 border-t-2 border-dashed border-gray-300 p-1 sm:p-2 bg-white">
                     <div className="flex justify-between items-start font-bold">
                       <span className="text-gray-500 font-sans text-[10px]">2/2</span>
                       <span className="text-xs">Ek-1/b Arka Sayfa</span>
@@ -3337,6 +3767,11 @@ Sosyal Güvenlik Merkezi: ALTINORDU SOSYAL GÜVENLİK MERKEZİ`;
                 <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-teal-500/10 text-teal-700 dark:text-teal-300 border border-teal-500/20 font-bold">
                   Arkalı Önlü Baskı &amp; Manuel Düzenleme
                 </span>
+                <AssistantTooltipPin
+                  guideMode={guideMode}
+                  title="Ek-1 ve Ek-1/b Farkı"
+                  body="48 aya kadar sadece Ek-1 yeterlidir. 49-72 ay uzun vadede borç türü bazında en yüksek borç 900.000 TL altı ise Ek-1/b (beyan), üstü ise SMMM/YMM onaylı Ek-1/a gerekir."
+                />
               </div>
               <p className="text-xs text-slate-500 font-medium">
                 6183/48 tecil başvurusu için resmi Ek-1 Başvuru Formu ve Ek-1/b Mali Durum Bildirim Formunu doldurun, doğrudan kâğıt üzerinde düzenleyin ve arkalı önlü yazdırın.

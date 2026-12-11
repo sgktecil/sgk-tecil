@@ -31,6 +31,8 @@ import { ASGARI_UCRET_TARIHCESI, AsgariUcretDonemi } from '../data/asgariUcretTa
 import { formatTL, formatDateTR } from '../utils/calculator';
 import { safeStorage } from '../utils/storage';
 import { Banka } from '../types';
+import type { GuideDemoMode } from './TecilUygunlukAnalizi';
+import { SectionAssistantBanner } from './SectionAssistantBanner';
 
 const TOOL_CONFIG: Record<
   'maasTab' | 'bankaTab' | 'tebligatTab' | 'bilgiTab',
@@ -78,6 +80,8 @@ interface ToolsDrawerProps {
   activeSection: 'maasTab' | 'bankaTab' | 'tebligatTab' | 'bilgiTab';
   drawerTitle: string;
   onOpenMuvafakatname?: () => void;
+  guideMode?: GuideDemoMode;
+  onSelectGuideMode?: (mode: GuideDemoMode) => void;
 }
 
 export const ToolsDrawer: React.FC<ToolsDrawerProps> = ({
@@ -86,6 +90,8 @@ export const ToolsDrawer: React.FC<ToolsDrawerProps> = ({
   activeSection,
   drawerTitle,
   onOpenMuvafakatname,
+  guideMode = 'gps_pulse',
+  onSelectGuideMode,
 }) => {
   const [currentTab, setCurrentTab] = useState<'maasTab' | 'bankaTab' | 'tebligatTab' | 'bilgiTab'>(
     activeSection
@@ -608,6 +614,92 @@ Yasal Dayanak: 6183 S.K. Md. 71 uyarınca asgari ücreti aşmayan gelir için 1/
 
         {/* Content Area */}
         <div className="p-4 sm:p-6 overflow-y-auto space-y-6 flex-1 text-xs">
+          {(() => {
+            const tabGuides: Record<
+              'maasTab' | 'bankaTab' | 'tebligatTab' | 'bilgiTab',
+              {
+                badge: string;
+                classic: string;
+                gps: string;
+                voice: string;
+                frames: [
+                  { badge: string; title: string; desc: string },
+                  { badge: string; title: string; desc: string },
+                  { badge: string; title: string; desc: string },
+                ];
+              }
+            > = {
+              maasTab: {
+                badge: 'MAAŞ HACZİ YARDIMCISI',
+                classic:
+                  'Personelin net ücretini ve medeni/çocuk durumunu girerek 6183 m.71 (1/3 üst sınır, 1/4 alt sınır) ve İİK m.83 kesinti tutarlarını otomatik çıkarıp yazışma metnini kopyalayın.',
+                gps: 'Net maaş tutarını girip medeni hali seçin; hesaplanan aylık kesinti yazısını alttan kopyalayın.',
+                voice:
+                  'Maaş Haczi Hesaplama aracındasınız. 6183 sayılı Kanun 71. madde ve asgari geçim sınırına göre yasal kesinti tutarını otomatik hesaplayabilirsiniz.',
+                frames: [
+                  { badge: '1. KARE', title: 'Asgari Ücret & Net Maaş', desc: 'Dönem asgari ücretini kontrol edip net ücreti yazın.' },
+                  { badge: '2. KARE', title: '6183 / İİK Seçimi', desc: 'SGK/Vergi (6183) veya icra (İİK m.83) kuralını seçin.' },
+                  { badge: '3. KARE', title: 'Kesinti Yazısını Kopyala', desc: 'Oluşan resmi işveren cevabı metnini tek tıkla kopyalayın.' },
+                ],
+              },
+              bankaTab: {
+                badge: 'BANKA & ÖDEME KANALI',
+                classic:
+                  'SGK anlaşmalı bankaları isimle arayın, internet bankacılığı veya gişeden prim/tecil tahsilat seçeneklerini kontrol edin.',
+                gps: 'Arama kutusuna banka adını yazarak 6183 tecil tahsilat kanalını görüntüleyin.',
+                voice:
+                  'SGK Banka Hesapları ve Tahsilat kanalları ekranındasınız. Anlaşmalı bankaları arayarak ödeme yöntemlerini görebilirsiniz.',
+                frames: [
+                  { badge: '1. KARE', title: 'Banka Ara', desc: 'Ödeme yapacağınız bankayı arama kutusundan filtreleyin.' },
+                  { badge: '2. KARE', title: 'Tahsilat Kanalını Gör', desc: 'MOSİP / internet / gişe ödeme türünü kontrol edin.' },
+                  { badge: '3. KARE', title: 'Yeni Banka Ekle/Düzenle', desc: 'Gerektiğinde özel şube/IBAN notu kaydedin.' },
+                ],
+              },
+              tebligatTab: {
+                badge: 'TEBLİGAT SÜRE SAYACI',
+                classic:
+                  '7201 s.K. 7/a e-Tebligat (5. gün sonunda tebliğ) veya fiziki tebliğ tarihini girerek ödeme emri / itiraz / dava son gününü net görün.',
+                gps: 'Tebligat türü ve tebliğ/ulaşma tarihini seçip son yasal işlem gününü hesaplayın.',
+                voice:
+                  'Tebligat Süre Hesaplama aracındasınız. Elektronik veya fiziki tebliğ tarihine göre 15 gün ödeme emri veya 30 gün dava süresini öğrenebilirsiniz.',
+                frames: [
+                  { badge: '1. KARE', title: 'Tebliğ Türünü Seç', desc: 'e-Tebligat (5. gün kuralı) veya fiziki tebliğ seçin.' },
+                  { badge: '2. KARE', title: 'Tarih & Süre Gir', desc: 'Ödeme emri (15 gün), itiraz veya dava gününü belirleyin.' },
+                  { badge: '3. KARE', title: 'Resmî Tatil Kontrolü', desc: 'Hafta sonu/tatil uzaması dahil son günü okuyun.' },
+                ],
+              },
+              bilgiTab: {
+                badge: 'MEVZUAT & GENELGE NOTLARI',
+                classic:
+                  'Arama kutusundan "2026/24", "72 ay", "likidite" veya "icra" yazarak güncel SGK genelge maddelerine ve 6183 kanun notlarına ulaşın.',
+                gps: 'Arama kutusuna anahtar kelime yazın veya kategori sekmelerinden ilgili genelgeyi açın.',
+                voice:
+                  'Bilgi Portalı ve Mevzuat Notları bölümündesiniz. 2026 taksim 24 genelgesi yüzde on sekiz faiz ve altmış bir seksen üç esaslarını buradan inceleyebilirsiniz.',
+                frames: [
+                  { badge: '1. KARE', title: 'Genelge veya Anahtar Ara', desc: 'Örneğin 2026/24, 48 ay veya %18 yazıp filtreleyin.' },
+                  { badge: '2. KARE', title: 'Madde Özeti Oku', desc: 'Sadeleştirilmiş uygulama maddelerini inceleyin.' },
+                  { badge: '3. KARE', title: 'Hesaplamaya Uygula', desc: 'Öğrendiğiniz kuralı doğrudan ana tecil ekranında uygulayın.' },
+                ],
+              },
+            };
+            const g = tabGuides[currentTab];
+            return (
+              <SectionAssistantBanner
+                sectionId={`tools_${currentTab}`}
+                guideMode={guideMode}
+                onSelectGuideMode={onSelectGuideMode}
+                compact={true}
+                classicBadge={g.badge}
+                classicText={g.classic}
+                gpsText={g.gps}
+                gpsBadge={TOOL_CONFIG[currentTab].title}
+                voiceText={g.voice}
+                stripTitle={`3 Karede ${TOOL_CONFIG[currentTab].title}`}
+                stripFrames={g.frames}
+              />
+            );
+          })()}
+
           {/* ============================================================== */}
           {/* 1. MAAŞ HACZİ                                                  */}
           {/* ============================================================== */}

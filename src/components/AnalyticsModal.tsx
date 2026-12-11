@@ -6,7 +6,6 @@ import {
   Calendar,
   Calculator,
   Clock,
-  Sparkles,
   CheckCircle2,
   AlertCircle,
   ExternalLink,
@@ -14,14 +13,22 @@ import {
   HelpCircle,
   RefreshCw,
   TrendingUp,
-  ShieldCheck
+  ShieldCheck,
+  UserCheck,
+  LogIn,
+  LogOut,
+  Globe,
 } from 'lucide-react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { auth, isFirebaseAdminUser } from '../firebase';
 import {
   getGaMeasurementId,
   setGaMeasurementId,
   fetchVisitorStats,
   sendTestEvent,
-  VisitorStats
+  signInAdminWithGoogle,
+  signOutAdminGoogle,
+  VisitorStats,
 } from '../utils/analytics';
 
 interface AnalyticsModalProps {
@@ -37,11 +44,25 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
   const [stats, setStats] = useState<VisitorStats>({
     totalVisits: 0,
     todayVisits: 0,
+    todayUniqueVisitors: 0,
+    todayCalculations: 0,
     totalCalculations: 0,
-    lastVisitAt: new Date().toISOString(),
+    lastVisitAt: '',
+    source: 'auth_required',
   });
   const [isLoadingStats, setIsLoadingStats] = useState(false);
+  const [statsError, setStatsError] = useState<string | null>(null);
+  const [authUser, setAuthUser] = useState<User | null>(auth.currentUser);
+  const [authLoading, setAuthLoading] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'stats' | 'ga4'>('stats');
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (u) => {
+      setAuthUser(u);
+    });
+    return unsub;
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -50,19 +71,39 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
       setCurrentGaId(activeId);
       loadStats();
     }
-  }, [isOpen]);
+  }, [isOpen, authUser]);
 
   const loadStats = async () => {
     setIsLoadingStats(true);
+    setStatsError(null);
     try {
       const data = await fetchVisitorStats();
       setStats(data);
+    } catch (err: any) {
+      setStatsError(err?.message || 'İstatistikler okunurken hata oluştu.');
     } finally {
       setIsLoadingStats(false);
     }
   };
 
+  const handleGoogleSignIn = async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      const res = await signInAdminWithGoogle();
+      if (!res.ok) {
+        setAuthError(res.error || 'Yönetici doğrulaması tamamlanamadı.');
+      } else {
+        await loadStats();
+      }
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
   if (!isOpen) return null;
+
+  const isAdminSignedIn = isFirebaseAdminUser(authUser);
 
   const handleSaveGa = (e: React.FormEvent) => {
     e.preventDefault();
@@ -82,6 +123,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
   };
 
   const formatDate = (isoString: string) => {
+    if (!isoString) return 'Henüz kayıt yok';
     try {
       const date = new Date(isoString);
       return date.toLocaleString('tr-TR', {
@@ -119,11 +161,11 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
                 </h3>
                 <span className="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-bold border border-emerald-500/20">
                   <ShieldCheck className="w-3 h-3" />
-                  Yönetici Paneli
+                  Kalıcı Bulut Sayacı
                 </span>
               </div>
               <p className="text-[11px] text-slate-500">
-                Yalnızca yöneticinin erişebildiği özel istatistik ve yapılandırma ekranı
+                Tüm cihazlardan ve bağlantılardan gelen ziyaretleri sıfırlanmadan sayar
               </p>
             </div>
           </div>
@@ -175,83 +217,169 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
               <div className="p-3.5 rounded-2xl bg-teal-500/10 border border-teal-500/20 text-teal-900 dark:text-teal-100 flex items-start gap-3">
                 <ShieldCheck className="w-5 h-5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
                 <div className="text-xs leading-relaxed space-y-1">
-                  <p className="font-bold">Otomatik &amp; Gizlilik Odaklı Canlı Sayaç</p>
+                  <p className="font-bold">Merkezi Bulut Veritabanı ile Eksiksiz Sayaç</p>
                   <p className="text-[11px] text-slate-600 dark:text-slate-300">
-                    Siteniz canlıya alındığı andan itibaren her yeni ziyaret ve yapılan hesaplama buraya anlık olarak kaydedilir. Hiçbir kurulum yapmanıza gerek kalmadan kaç kişinin girdiğini görebilirsiniz.
+                    Her farklı tarayıcı, mobil cihaz ve ortak kurum ağı (aynı IP) girişleri artık ayrı ayrı kalıcı bulut veritabanına kaydedilir; sunucu uyusa da veriler sıfırlanmaz.
                   </p>
                 </div>
               </div>
 
-              {/* İstatistik Kutuları */}
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-4 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px]">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <Users className="w-3.5 h-3.5 text-blue-500" />
-                      Toplam Giriş
-                    </span>
-                    <span className="text-[10px] text-slate-400">Tüm Zamanlar</span>
+              {!isAdminSignedIn ? (
+                <div className="p-5 rounded-2xl border border-amber-500/35 bg-amber-500/10 space-y-3 text-center">
+                  <div className="w-10 h-10 mx-auto rounded-2xl bg-amber-500/20 text-amber-700 dark:text-amber-300 flex items-center justify-center">
+                    <LogIn className="w-5 h-5" />
                   </div>
-                  <div className="text-2xl font-black text-slate-800 dark:text-slate-100 font-mono">
-                    {stats.totalVisits.toLocaleString('tr-TR')}
+                  <div className="space-y-1">
+                    <h4 className="text-xs sm:text-sm font-black text-slate-900 dark:text-slate-100">
+                      Bulut Verilerini Okumak İçin Yönetici Google Doğrulaması
+                    </h4>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 max-w-md mx-auto">
+                      Ziyaretçilerin verileri güvenliğiniz gereği yalnızca yönetici hesabınız (<strong>benbilmem812@gmail.com</strong>) doğrulandığında görüntülenir; bir kez giriş yaptığınızda tarayıcınızda hatırlanır.
+                    </p>
                   </div>
-                  <div className="text-[10px] text-slate-400">Canlı linke tıklayan kişi/sayfa açılışı</div>
-                </div>
 
-                <div className="p-4 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px]">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <Calendar className="w-3.5 h-3.5 text-emerald-500" />
-                      Bugünkü Giriş
-                    </span>
-                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">Bugün</span>
-                  </div>
-                  <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
-                    {stats.todayVisits.toLocaleString('tr-TR')}
-                  </div>
-                  <div className="text-[10px] text-slate-400">Bugün siteye yapılan ziyaret</div>
-                </div>
+                  {authUser && !isAdminSignedIn && (
+                    <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-semibold">
+                      Şu an açık hesap ({authUser.email}) yetkili yönetici değil. Lütfen çıkış yapıp yönetici hesabıyla giriş yapın.
+                    </div>
+                  )}
 
-                <div className="p-4 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px]">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <Calculator className="w-3.5 h-3.5 text-amber-500" />
-                      Yapılan Hesaplama
-                    </span>
-                    <span className="text-[10px] text-slate-400">İşlem</span>
-                  </div>
-                  <div className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
-                    {stats.totalCalculations.toLocaleString('tr-TR')}
-                  </div>
-                  <div className="text-[10px] text-slate-400">Tecil / Maaş haczi hesabı</div>
-                </div>
+                  {authError && (
+                    <div className="p-2.5 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-[11px] font-semibold">
+                      {authError}
+                    </div>
+                  )}
 
-                <div className="p-4 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 space-y-1">
-                  <div className="flex items-center justify-between text-slate-500 text-[11px]">
-                    <span className="flex items-center gap-1.5 font-medium">
-                      <Clock className="w-3.5 h-3.5 text-purple-500" />
-                      Son Ziyaret
-                    </span>
+                  <div className="flex items-center justify-center gap-2 flex-wrap pt-1">
+                    <button
+                      type="button"
+                      disabled={authLoading}
+                      onClick={handleGoogleSignIn}
+                      className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 disabled:opacity-60 text-white font-extrabold text-xs inline-flex items-center gap-2 shadow-sm cursor-pointer"
+                    >
+                      <LogIn className="w-4 h-4" />
+                      <span>{authLoading ? 'Doğrulanıyor...' : 'Google ile Doğrula ve Sayaçları Aç'}</span>
+                    </button>
+                    {authUser && (
+                      <button
+                        type="button"
+                        onClick={signOutAdminGoogle}
+                        className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold cursor-pointer"
+                      >
+                        Hesap Değiştir
+                      </button>
+                    )}
                   </div>
-                  <div className="text-xs font-bold text-slate-700 dark:text-slate-200 pt-2 font-mono">
-                    {formatDate(stats.lastVisitAt)}
-                  </div>
-                  <div className="text-[10px] text-slate-400">Son oturum zamanı</div>
                 </div>
-              </div>
+              ) : (
+                <>
+                  {statsError && (
+                    <div className="p-3 rounded-xl bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300 text-xs">
+                      {statsError}
+                    </div>
+                  )}
 
-              {/* Yenile butonu */}
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={loadStats}
-                  disabled={isLoadingStats}
-                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStats ? 'animate-spin' : ''}`} />
-                  <span>Verileri Yenile</span>
-                </button>
-              </div>
+                  {/* İstatistik Kutuları */}
+                  <div className="grid grid-cols-2 gap-3">
+                    <div className="p-4 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 space-y-1">
+                      <div className="flex items-center justify-between text-slate-500 text-[11px]">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <Users className="w-3.5 h-3.5 text-blue-500" />
+                          Toplam Giriş
+                        </span>
+                        <span className="text-[10px] text-slate-400">Tüm Zamanlar</span>
+                      </div>
+                      <div className="text-2xl font-black text-slate-800 dark:text-slate-100 font-mono">
+                        {stats.totalVisits.toLocaleString('tr-TR')}
+                      </div>
+                      <div className="text-[10px] text-slate-400">Tüm cihaz ve bağlantılar toplamı</div>
+                    </div>
+
+                    <div className="p-4 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 space-y-1">
+                      <div className="flex items-center justify-between text-slate-500 text-[11px]">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <Calendar className="w-3.5 h-3.5 text-emerald-500" />
+                          Bugünkü Giriş
+                        </span>
+                        <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">TR Saati</span>
+                      </div>
+                      <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                        {stats.todayVisits.toLocaleString('tr-TR')}
+                      </div>
+                      <div className="text-[10px] text-slate-400">Bugün açılan toplam oturum</div>
+                    </div>
+
+                    <div className="p-4 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 space-y-1">
+                      <div className="flex items-center justify-between text-slate-500 text-[11px]">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <UserCheck className="w-3.5 h-3.5 text-teal-500" />
+                          Bugün Tekil Kişi
+                        </span>
+                        <span className="text-[10px] text-teal-600 dark:text-teal-400 font-bold">Farklı Cihaz</span>
+                      </div>
+                      <div className="text-2xl font-black text-teal-600 dark:text-teal-400 font-mono">
+                        {stats.todayUniqueVisitors.toLocaleString('tr-TR')}
+                      </div>
+                      <div className="text-[10px] text-slate-400">Bugün giren benzersiz tarayıcı/kişi</div>
+                    </div>
+
+                    <div className="p-4 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 space-y-1">
+                      <div className="flex items-center justify-between text-slate-500 text-[11px]">
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <Calculator className="w-3.5 h-3.5 text-amber-500" />
+                          Yapılan Hesaplama
+                        </span>
+                        <span className="text-[10px] text-slate-400">
+                          Bugün: {stats.todayCalculations.toLocaleString('tr-TR')}
+                        </span>
+                      </div>
+                      <div className="text-2xl font-black text-amber-600 dark:text-amber-400 font-mono">
+                        {stats.totalCalculations.toLocaleString('tr-TR')}
+                      </div>
+                      <div className="text-[10px] text-slate-400">Toplam tecil hesabı</div>
+                    </div>
+                  </div>
+
+                  {/* Son Ziyaret Kartı */}
+                  <div className="p-3.5 rounded-2xl border bg-slate-50/70 dark:bg-slate-800/40 border-slate-200 dark:border-slate-700 flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2 text-xs">
+                      <Clock className="w-4 h-4 text-purple-500 shrink-0" />
+                      <span className="font-bold text-slate-600 dark:text-slate-300">Son Ziyaret:</span>
+                      <span className="font-mono font-bold text-slate-800 dark:text-slate-100">
+                        {formatDate(stats.lastVisitAt)}
+                      </span>
+                    </div>
+                    {stats.lastVisitHost && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-md bg-slate-200/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                        <Globe className="w-3 h-3" />
+                        {stats.lastVisitHost}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Alt İşlem Satırı */}
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={signOutAdminGoogle}
+                      className="px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-500/10 inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    >
+                      <LogOut className="w-3.5 h-3.5" />
+                      <span>Google Çıkış ({authUser?.email})</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={loadStats}
+                      disabled={isLoadingStats}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStats ? 'animate-spin' : ''}`} />
+                      <span>Verileri Yenile</span>
+                    </button>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -291,7 +419,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
                         rel="noreferrer"
                         className="inline-flex items-center gap-1 text-[11px] font-bold text-teal-600 dark:text-teal-400 hover:underline"
                       >
-                        <span>Google Analytics'i Aç</span>
+                        <span>Google Analytics&apos;i Aç</span>
                         <ExternalLink className="w-3 h-3" />
                       </a>
                     </div>
@@ -327,7 +455,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
                         className="text-xs font-bold text-teal-600 hover:text-teal-500 flex items-center gap-1.5 cursor-pointer"
                       >
                         <Send className="w-3.5 h-3.5" />
-                        <span>Google Analytics'e Test Sinyali Gönder</span>
+                        <span>Google Analytics&apos;e Test Sinyali Gönder</span>
                       </button>
                       {testSent && (
                         <span className="text-[11px] font-bold text-emerald-600 animate-pulse">
@@ -364,14 +492,14 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
                   <div className="flex items-start gap-2">
                     <span className="w-5 h-5 rounded-full bg-teal-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">2</span>
                     <div>
-                      Sol en alttaki <strong>Yönetici (Çark)</strong> simgesine tıklayın ve mavi <strong>"+ Mülk Oluştur"</strong> butonuna basın. Bir isim verin (Örn: <em>SGK Tecil</em>).
+                      Sol en alttaki <strong>Yönetici (Çark)</strong> simgesine tıklayın ve mavi <strong>&quot;+ Mülk Oluştur&quot;</strong> butonuna basın. Bir isim verin (Örn: <em>SGK Tecil</em>).
                     </div>
                   </div>
 
                   <div className="flex items-start gap-2">
                     <span className="w-5 h-5 rounded-full bg-teal-600 text-white flex items-center justify-center text-[10px] font-bold shrink-0 mt-0.5">3</span>
                     <div>
-                      Platform olarak <strong>"Web"</strong>i seçin, site adresinizi yazıp <strong>"Akış Oluştur"</strong> deyin.
+                      Platform olarak <strong>&quot;Web&quot;</strong>i seçin, site adresinizi yazıp <strong>&quot;Akış Oluştur&quot;</strong> deyin.
                     </div>
                   </div>
 
@@ -384,7 +512,7 @@ export const AnalyticsModal: React.FC<AnalyticsModalProps> = ({ isOpen, onClose 
                 </div>
 
                 <div className="pt-1 text-[10px] text-slate-400 border-t border-slate-200 dark:border-slate-700/60 leading-normal">
-                  💡 <em>Not: Google Analytics kullanmak istemiyorsanız, yan sekmedeki <strong>"Yerleşik Ziyaretçi Sayacı"</strong> hiçbir kurulum gerektirmeden ziyaretleri zaten otomatik saymaktadır.</em>
+                  💡 <em>Not: Yan sekmedeki <strong>&quot;Yerleşik Ziyaretçi Sayacı&quot;</strong> tüm cihazlardaki girişleri kalıcı bulut veritabanına otomatik kaydetmektedir.</em>
                 </div>
               </div>
             </div>

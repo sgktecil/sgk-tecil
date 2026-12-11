@@ -10,9 +10,11 @@ import {
   ArrowRight,
   Loader2,
   RefreshCw,
-  Info
+  Info,
+  LogIn
 } from 'lucide-react';
 import { verifyAdminPin, changeAdminPin } from '../utils/adminAuthService';
+import { signInAdminWithGoogle } from '../utils/analytics';
 
 interface AdminAuthModalProps {
   isOpen: boolean;
@@ -36,6 +38,7 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
   const [newPin, setNewPin] = useState('');
   const [newPinConfirm, setNewPinConfirm] = useState('');
   const [changeSuccessMsg, setChangeSuccessMsg] = useState('');
+  const [googleLoading, setGoogleLoading] = useState(false);
 
   if (!isOpen) return null;
 
@@ -55,6 +58,21 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
       }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleGoogleAdminLogin = async () => {
+    setErrorMsg('');
+    setGoogleLoading(true);
+    try {
+      const res = await signInAdminWithGoogle();
+      if (res.ok) {
+        onSuccess();
+      } else {
+        setErrorMsg(res.error || 'Yetkili Google hesabı doğrulanamadı.');
+      }
+    } finally {
+      setGoogleLoading(false);
     }
   };
 
@@ -163,12 +181,27 @@ export const AdminAuthModal: React.FC<AdminAuthModalProps> = ({
         <div className="p-2.5 rounded-2xl bg-teal-500/10 border border-teal-500/20 text-teal-900 dark:text-teal-100 flex items-start gap-2 text-[11px] leading-relaxed">
           <Info className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400 shrink-0 mt-0.5" />
           <p>
-            Güvenliğiniz için <strong>Gmail şifreniz istenmez</strong>. Yalnızca siteye özel belirlediğiniz PIN kodu kullanılır.
+            Yalnızca siteye özel <strong>PIN kodunuz</strong> veya <strong>yetkili yönetici Google hesabınız</strong> ile giriş yapabilirsiniz.
           </p>
         </div>
 
         {tab === 'login' ? (
           <form onSubmit={handleLoginSubmit} className="space-y-3.5">
+            <button
+              type="button"
+              disabled={googleLoading}
+              onClick={handleGoogleAdminLogin}
+              className="w-full py-2.5 px-3 rounded-xl border border-indigo-500/30 bg-indigo-500/10 hover:bg-indigo-500/20 disabled:opacity-50 text-indigo-700 dark:text-indigo-200 font-extrabold text-xs cursor-pointer transition-all flex items-center justify-center gap-2"
+            >
+              {googleLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogIn className="w-4 h-4" />}
+              <span>{googleLoading ? 'Google Doğrulanıyor...' : 'Yetkili Google Hesabıyla Aç'}</span>
+            </button>
+
+            <div className="flex items-center gap-2 text-[10px] text-slate-400 uppercase font-bold">
+              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
+              <span>veya PIN ile</span>
+              <div className="flex-1 h-px bg-slate-200 dark:bg-slate-700" />
+            </div>
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300">

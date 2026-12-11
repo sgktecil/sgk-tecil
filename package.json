@@ -11,12 +11,16 @@
     "preview": "vite preview --port 3000"
   },
   "dependencies": {
+    "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "clsx": "^2.1.1",
+    "eslint": "^10.16.0",
     "express": "^5.3.0",
+    "firebase": "^13.4.0",
     "html2canvas": "^1.4.1",
     "jspdf": "^4.2.1",
     "lucide-react": "^1.16.0",
     "mammoth": "^1.13.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "tailwind-merge": "^3.5.0",

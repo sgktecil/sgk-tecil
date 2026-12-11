@@ -10,8 +10,12 @@ import {
   Sparkles,
   Palette,
   FileSignature,
-  BarChart3
+  BarChart3,
+  Compass,
+  ChevronDown,
+  Check,
 } from 'lucide-react';
+import { GuideDemoMode, GUIDE_MODE_OPTIONS } from './TecilUygunlukAnalizi';
 
 interface HeaderProps {
   onOpenDrawer: (sectionId: 'maasTab' | 'bankaTab' | 'tebligatTab' | 'bilgiTab', title: string) => void;
@@ -19,6 +23,8 @@ interface HeaderProps {
   onOpenMuvafakatname?: () => void;
   theme: 'light' | 'dark' | 'amoled';
   onSelectTheme: (theme: 'light' | 'dark' | 'amoled') => void;
+  guideMode?: GuideDemoMode;
+  onSelectGuideMode?: (mode: GuideDemoMode) => void;
   isSiteOpen?: boolean;
   onOpenSiteStatusModal?: () => void;
   onOpenAnalytics?: () => void;
@@ -30,11 +36,15 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenMuvafakatname,
   theme = 'light',
   onSelectTheme,
+  guideMode = 'gps_pulse',
+  onSelectGuideMode,
   onOpenAnalytics,
   isAdmin = false,
 }) => {
   const [currentDateTime, setCurrentDateTime] = useState('');
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [themeMenuExpanded, setThemeMenuExpanded] = useState(false);
+  const [guideMenuExpanded, setGuideMenuExpanded] = useState(false);
   const toolsRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -98,65 +108,8 @@ export const Header: React.FC<HeaderProps> = ({
                 color: 'var(--text-primary)',
               }}
             >
-              {/* Aydınlık / Karanlık / AMOLED Tema Seçim Bölümü (Araçlar içine taşındı) */}
-              <div className="p-2 border-b mb-1" style={{ borderColor: 'var(--border-primary)' }}>
-                <div className="flex items-center justify-between mb-1.5 px-1">
-                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                    <Palette className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
-                    Görünüm &amp; Tema
-                  </span>
-                  <span className="text-[10px] text-slate-400 font-mono font-medium">
-                    {theme === 'light' ? 'Aydınlık' : theme === 'dark' ? 'Karanlık' : 'AMOLED'}
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800/60 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
-                  <button
-                    type="button"
-                    onClick={() => onSelectTheme('light')}
-                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      theme === 'light'
-                        ? 'bg-white dark:bg-slate-700 text-amber-600 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                    title="Aydınlık tema"
-                  >
-                    <Sun className="w-3 h-3 text-amber-500" />
-                    <span>Aydınlık</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onSelectTheme('dark')}
-                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      theme === 'dark'
-                        ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                    title="Karanlık tema"
-                  >
-                    <Moon className="w-3 h-3 text-indigo-400" />
-                    <span>Karanlık</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onSelectTheme('amoled')}
-                    className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
-                      theme === 'amoled'
-                        ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-400 shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
-                    }`}
-                    title="AMOLED saf siyah tema"
-                  >
-                    <Sparkles className="w-3 h-3 text-purple-400" />
-                    <span>AMOLED</span>
-                  </button>
-                </div>
-              </div>
-
               {/* Araçlar Başlığı */}
-              <div className="px-3 py-1 text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
+              <div className="px-3 pt-1.5 pb-1 text-[10px] uppercase tracking-wider font-extrabold text-slate-400">
                 Resmî Yardımcı Araçlar
               </div>
 
@@ -214,7 +167,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               </button>
 
-              {/* 4. Resmî Muvafakatname ve Belge Düzenleyici (Aşağıdan ikinci) */}
+              {/* 4. Resmî Muvafakatname ve Belge Düzenleyici */}
               <button
                 type="button"
                 onClick={() => {
@@ -239,7 +192,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </div>
               </button>
 
-              {/* 5. Bilgi Portalı & 2026/24 Genelge (En alttaki araç) */}
+              {/* 5. Bilgi Portalı & 2026/24 Genelge */}
               <button
                 type="button"
                 onClick={() => {
@@ -256,6 +209,133 @@ export const Header: React.FC<HeaderProps> = ({
                   <div className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">2026/24 (%18), 2024/12 &amp; 2026/15</div>
                 </div>
               </button>
+
+              {/* Aydınlık / Karanlık / AMOLED Tema & Yardım Asistanı Bölümü (Araçlardan çizgiyle ayrılmış açılır-kapanır alt kısım) */}
+              <div className="mt-1.5 pt-2 px-1 pb-1 border-t space-y-1" style={{ borderColor: 'var(--border-primary)' }}>
+                <button
+                  type="button"
+                  onClick={() => setThemeMenuExpanded((prev) => !prev)}
+                  className="w-full flex items-center justify-between px-1.5 py-1.5 rounded-lg hover:bg-slate-500/10 transition-colors cursor-pointer"
+                >
+                  <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <Palette className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                    <span>Görünüm &amp; Tema</span>
+                  </span>
+                  <span className="flex items-center gap-1 text-[10px] font-extrabold text-teal-600 dark:text-teal-400">
+                    <span>
+                      {theme === 'light' ? 'Aydınlık' : theme === 'dark' ? 'Karanlık' : 'AMOLED'}
+                    </span>
+                    <ChevronDown
+                      className={`w-3 h-3 transition-transform ${themeMenuExpanded ? 'rotate-180' : ''}`}
+                    />
+                  </span>
+                </button>
+
+                {themeMenuExpanded && (
+                  <div className="grid grid-cols-3 gap-1 bg-slate-100 dark:bg-slate-800/60 p-1 rounded-xl border border-slate-200 dark:border-slate-700">
+                    <button
+                      type="button"
+                      onClick={() => onSelectTheme('light')}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                        theme === 'light'
+                          ? 'bg-white dark:bg-slate-700 text-amber-600 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                      title="Aydınlık tema"
+                    >
+                      <Sun className="w-3 h-3 text-amber-500" />
+                      <span>Aydınlık</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onSelectTheme('dark')}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                        theme === 'dark'
+                          ? 'bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                      title="Karanlık tema"
+                    >
+                      <Moon className="w-3 h-3 text-indigo-400" />
+                      <span>Karanlık</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onSelectTheme('amoled')}
+                      className={`py-1.5 px-2 rounded-lg text-[11px] font-bold flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                        theme === 'amoled'
+                          ? 'bg-white dark:bg-slate-700 text-purple-600 dark:text-purple-400 shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                      }`}
+                      title="AMOLED saf siyah tema"
+                    >
+                      <Sparkles className="w-3 h-3 text-purple-400" />
+                      <span>AMOLED</span>
+                    </button>
+                  </div>
+                )}
+
+                {/* Yardım Asistanı Seçimi */}
+                {onSelectGuideMode && (
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setGuideMenuExpanded((prev) => !prev)}
+                      className="w-full flex items-center justify-between px-1.5 py-1 rounded-lg hover:bg-slate-500/10 transition-colors cursor-pointer"
+                    >
+                      <span className="text-[11px] font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                        <Compass className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
+                        <span>Yardım Asistanı</span>
+                      </span>
+                      <span className="flex items-center gap-1 text-[10px] font-extrabold text-teal-600 dark:text-teal-400">
+                        <span>
+                          {GUIDE_MODE_OPTIONS.find((o) => o.id === guideMode)?.shortLabel || 'GPS + Parlama'}
+                        </span>
+                        <ChevronDown
+                          className={`w-3 h-3 transition-transform ${guideMenuExpanded ? 'rotate-180' : ''}`}
+                        />
+                      </span>
+                    </button>
+
+                    {guideMenuExpanded && (
+                      <div className="max-h-52 overflow-y-auto space-y-1 rounded-xl bg-slate-100/90 dark:bg-slate-800/70 p-1.5 border border-slate-200 dark:border-slate-700">
+                        {GUIDE_MODE_OPTIONS.map((opt) => {
+                          const isSelected = guideMode === opt.id;
+                          return (
+                            <button
+                              key={opt.id}
+                              type="button"
+                              onClick={() => {
+                                onSelectGuideMode(opt.id);
+                                setGuideMenuExpanded(false);
+                              }}
+                              className={`w-full text-left px-2 py-1.5 rounded-lg transition-all cursor-pointer flex items-start justify-between gap-2 ${
+                                isSelected
+                                  ? 'bg-teal-600 text-white shadow-xs'
+                                  : 'hover:bg-white dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-[11px] font-extrabold leading-tight">{opt.title}</div>
+                                <div
+                                  className={`text-[9.5px] leading-snug ${
+                                    isSelected ? 'text-teal-50' : 'text-slate-500 dark:text-slate-400'
+                                  }`}
+                                >
+                                  {opt.desc}
+                                </div>
+                              </div>
+                              {isSelected && <Check className="w-3.5 h-3.5 shrink-0 mt-0.5" />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
 
               {/* 6. Ziyaretçi İstatistikleri & Giriş Sayacı (Yalnızca Yönetici Oturumu Açıkken Görünür) */}
               {isAdmin && onOpenAnalytics && (

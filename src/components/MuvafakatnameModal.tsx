@@ -5,6 +5,8 @@ import { A4Document } from './A4Document';
 import { EditorPanel } from './EditorPanel';
 import { PasteExampleModal } from './PasteExampleModal';
 import { printDirectDocument, exportToPdf } from '../utils/pdfExport';
+import type { GuideDemoMode } from './TecilUygunlukAnalizi';
+import { SectionAssistantBanner } from './SectionAssistantBanner';
 import {
   ZoomIn,
   ZoomOut,
@@ -43,12 +45,16 @@ interface MuvafakatnameModalProps {
     tcknVkn?: string;
     [key: string]: any;
   };
+  guideMode?: GuideDemoMode;
+  onSelectGuideMode?: (mode: GuideDemoMode) => void;
 }
 
 export const MuvafakatnameModal: React.FC<MuvafakatnameModalProps> = ({
   isOpen,
   onClose,
   initialBorrower,
+  guideMode = 'gps_pulse',
+  onSelectGuideMode,
 }) => {
   const [doc, setDoc] = useState<MuvafakatnameDocument>(() => {
     // 1. Priority: localStorage draft (eski sahte/örnek veri içeriyorsa temizle)
@@ -724,6 +730,45 @@ ${doc.additionalClauses && doc.additionalClauses.length > 0 ? '\nÖZEL HÜKÜMLE
             <RotateCcw className="w-3.5 h-3.5" />
           </button>
         </div>
+      </div>
+
+      {/* Bölüm Asistanı (Ek-9 & Belge Düzenleyici) */}
+      <div className="px-4 sm:px-6 pt-2.5 bg-stone-100 no-print shrink-0">
+        <SectionAssistantBanner
+          sectionId="muvafakatname"
+          guideMode={guideMode}
+          onSelectGuideMode={onSelectGuideMode}
+          compact={true}
+          classicBadge="A4 BELGE ASİSTANI"
+          classicText="Doğrudan A4 kâğıdı üzerindeki altı noktalı alanlara tıklayarak düzenleyebilirsiniz. Üstten 'Resmi Şablon Değiştir' ile Ek-9 Muvafakatname veya haciz kaldırma şablonlarına geçebilirsiniz."
+          gpsText="Belgedeki borçlu ve teminat/plaka alanlarını A4 üzerinde tıklayıp düzenleyin, ardından sağ üstten PDF İndir veya YAZDIR (A4) butonuna basın."
+          gpsBadge="Doğrudan A4 Modu"
+          stripTitle="3 Karede Muvafakatname & Belge"
+          stripFrames={[
+            {
+              badge: '1. KARE',
+              title: 'Şablon veya Word Seç',
+              desc: 'Ek-9 Haciz Muvafakatnamesi veya kendi .docx dosyanızı yükleyin.',
+            },
+            {
+              badge: '2. KARE',
+              title: 'Kâğıda Tıklayıp Yaz',
+              desc: 'Sol panele gerek kalmadan doğrudan A4 metni üzerinde düzeltin.',
+            },
+            {
+              badge: '3. KARE',
+              title: 'Tek Sayfaya Sığdır & Bas',
+              desc: 'Biçimlendirme menüsünden tek sayfaya sığdırıp PDF/yazıcı alın.',
+            },
+          ]}
+          voiceText="Resmi Muvafakatname ve Belge Düzenleyici ekranındasınız. Kağıt üzerindeki metne doğrudan tıklayarak yazabilir, üst menüden şablon seçip A4 çıktı alabilirsiniz."
+          smartDropbox={{
+            title: 'Word (.docx) veya Metin İçeri aktar',
+            desc: 'Mevcut bir dilekçe veya muvafakatname metnini A4 belgeye otomatik dönüştürün.',
+            buttonLabel: 'Word / Metin Yükle',
+            onAction: () => setIsPasteModalOpen(true),
+          }}
+        />
       </div>
 
       {/* Main Workspace: Document-First with Spacious Canvas & Optional Slide-over Sidebar */}

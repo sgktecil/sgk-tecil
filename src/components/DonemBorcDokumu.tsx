@@ -9,14 +9,19 @@ import {
   ArrowDownToLine,
   CheckCircle2,
   Sparkles,
+  FileUp,
 } from 'lucide-react';
 import { formatTL } from '../utils/calculator';
 import { extractSgimAndSgm, cleanSgmName, formatSgkSicilNo, extractSicilSiraNo } from '../utils/sgkFormParser';
+import { extractTextFromPdf } from '../utils/pdfExtractor';
+import type { SicilDokumOzet, GuideDemoMode } from './TecilUygunlukAnalizi';
+import { SectionAssistantBanner, AssistantTooltipPin } from './SectionAssistantBanner';
 
 interface AyDetay {
   donem: string;
   isIcra: boolean;
   isCariDonem: boolean;
+  is7440: boolean;
   primAsil: number;
   primGZ: number;
   ipcAsil: number;
@@ -47,6 +52,7 @@ interface IsyeriData {
   kapsamCikis: string;
   primOran: string;
   eskiPrimOran: string;
+  has7440: boolean;
   aylar: AyDetay[];
   totals: Record<string, number>;
 }
@@ -89,6 +95,26 @@ export const normalizeDonem = (raw: string): string => {
     return `${m3[1]}/${m3[2]}`;
   }
   return clean;
+};
+
+const donemToSortNumLocal = (donem: string): number => {
+  const m = donem.match(/^(\d{4})\/(\d{2})$/);
+  if (!m) return 0;
+  return parseInt(m[1], 10) * 100 + parseInt(m[2], 10);
+};
+
+// Sicil no / adres içindeki rakamlarla karışmadan dökümde 7440 yapılandırma / af yazısını algılar
+const has7440YapilandirmaText = (raw: string): boolean => {
+  if (!raw) return false;
+  const cleaned = raw
+    .replace(/(?:İşyeri\s+)?Sicil\s*(?:No|Numarası|Sicili)?[^\n]*/gi, '')
+    .replace(/Adres[^\n]*/gi, '');
+  return (
+    /(?:7440\s*(?:say[ıi]l[ıi]|sk|s\.?k\.?|kanun|yap[ıi]land[ıi]rma|tecil|taksit|af)|yap[ıi]land[ıi]rma\s*[:\-]?\s*7440|\b7440\b(?=\s*(?:\n|$|\t|yap|say|sk|kan|af)))/i.test(
+      cleaned
+    ) ||
+    /\b(?:19\d{2}|20\d{2})[\/\-.](?:0?[1-9]|1[0-2])\b[^\n]*\b7440\b/i.test(cleaned)
+  );
 };
 
 const cleanCssToken = (raw: string): string =>
@@ -740,14 +766,47 @@ interface DonemBorcDokumuProps {
     sgm?: string,
     borcTuruDagilimi?: BorcTuruDagilimi
   ) => void;
+  onPeriodsChange?: (
+    periods: {
+      donem: string;
+      genelToplam: number;
+      primAsil: number;
+      isIcra: boolean;
+      isCariDonem: boolean;
+      is7440?: boolean;
+    }[]
+  ) => void;
+  onSicillerChange?: (siciller: SicilDokumOzet[]) => void;
+  guideMode?: GuideDemoMode;
+  onSelectGuideMode?: (mode: GuideDemoMode) => void;
+  isOpen?: boolean;
+  onToggleOpen?: (open: boolean) => void;
 }
 
-export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTecil }) => {
-  const [isOpen, setIsOpen] = useState(false);
+export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({
+  onTransferToTecil,
+  onPeriodsChange,
+  onSicillerChange,
+  guideMode = 'gps_pulse',
+  onSelectGuideMode,
+  isOpen: controlledIsOpen,
+  onToggleOpen,
+}) => {
+  const [internalIsOpen, setInternalIsOpen] = useState(false);
+  const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalIsOpen;
+  const setIsOpen = (val: boolean) => {
+    if (onToggleOpen) {
+      onToggleOpen(val);
+    } else {
+      setInternalIsOpen(val);
+    }
+  };
   const [rawText, setRawText] = useState('');
   const [isyerleri, setIsyerleri] = useState<IsyeriData[]>([]);
   const [analysisNote, setAnalysisNote] = useState<string>('');
+  const [pdfLoading, setPdfLoading] = useState<boolean>(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
 
   // Hassas algılanan durumlar
   const detectedIcraSetRef = useRef<Set<string>>(new Set(INITIAL_SAMPLE_ICRA));
@@ -776,6 +835,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
 
       workplaceBlocks.forEach((block) => {
         const lines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+        const blockHas7440 = has7440YapilandirmaText(block);
         const item: IsyeriData = {
           sicilNo: '',
           unvan: '',
@@ -785,6 +845,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
           kapsamCikis: '',
           primOran: '',
           eskiPrimOran: '',
+          has7440: blockHas7440,
           aylar: [],
           totals: {
             primAsil: 0,
@@ -973,12 +1034,18 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
           const toplamAsil = parseNum(vals[16]) || primAsil;
           const toplamGZ = parseNum(vals[17]);
 
-          // 1. Cari Dönem: Asıl borcu olup gecikme zammı 0 olan en son dönem
+          // 1. 7440 Yapılandırma / Af Kapsamı: 2022/12 ve öncesi veya satırda "7440" yazan dönemler
+          const is7440 =
+            /\b7440\b/i.test(line) ||
+            (item.has7440 && donemToSortNumLocal(donem) > 0 && donemToSortNumLocal(donem) <= 202212);
+          if (is7440) item.has7440 = true;
+
+          // 2. Cari Dönem: Asıl borcu olup gecikme zammı 0 olan en son dönem
           const isCariDonem = (toplamAsil > 0 || primAsil > 0) && toplamGZ === 0 && primGZ === 0;
 
           let isIcra = false;
 
-          if (isCariDonem) {
+          if (isCariDonem || is7440) {
             isIcra = false;
           } else if (
             detectedIcra &&
@@ -1014,6 +1081,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
             donem,
             isIcra,
             isCariDonem,
+            is7440,
             primAsil,
             primGZ,
             ipcAsil: parseNum(vals[2]),
@@ -1119,13 +1187,17 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
         );
       }
 
-      // Otomatik Aktarım: Yapıştırma işleminde Genel Toplamı doğrudan Borç Tutarı (Prim Aslı) alanına aktar!
+      // Otomatik Aktarım: 7440 (≤2022/12) varsa onu hariç tutup 2023/01+ tutarını aktar
       if (autoTransfer && onTransferToTecil && list.length > 0) {
         const parsedGrandTotals = list.reduce(
           (acc, curr) => {
-            Object.keys(curr.totals).forEach((k) => {
-              acc[k] = (acc[k] || 0) + (curr.totals[k] || 0);
-            });
+            curr.aylar
+              .filter((m) => !m.is7440)
+              .forEach((m) => {
+                Object.keys(curr.totals).forEach((k) => {
+                  acc[k] = (acc[k] || 0) + ((m as any)[k] || 0);
+                });
+              });
             return acc;
           },
           {} as Record<string, number>
@@ -1192,6 +1264,55 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
     executeParsing(targetText, icraSet, isverenSet, true);
   };
 
+  const handlePdfUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const fileList = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (fileList.length === 0) return;
+    setPdfLoading(true);
+    try {
+      const extractedParts: string[] = [];
+      let totalPages = 0;
+
+      for (const file of fileList) {
+        const { text, pageCount } = await extractTextFromPdf(file);
+        if (text.trim()) {
+          extractedParts.push(text.trim());
+          totalPages += pageCount;
+        }
+      }
+
+      if (extractedParts.length === 0) {
+        setAnalysisNote(
+          `⚠️ Seçilen PDF dosyasından metin okunamadı (taranmış görüntü PDF olabilir). SGK ekranından Ctrl+C ile kopyalayıp yapıştırabilirsiniz.`
+        );
+        return;
+      }
+
+      hasHtmlDetectionRef.current = false;
+      detectedIcraSetRef.current = new Set();
+      detectedIsverenSetRef.current = new Set();
+
+      const hasExistingUserText = rawText.trim() && rawText.trim() !== DEFAULT_RAW_SAMPLE.trim();
+      const combinedNew = extractedParts.join('\n\n--- İŞYERİ ---\n\n');
+      const finalTargetText =
+        hasExistingUserText && fileList.length === 1
+          ? `${rawText.trim()}\n\n--- İŞYERİ ---\n\n${combinedNew}`
+          : combinedNew;
+
+      setRawText(finalTargetText);
+      executeParsing(finalTargetText, undefined, undefined, true);
+      setAnalysisNote(
+        `📄 ${extractedParts.length} PDF Okundu (Toplam ${totalPages} sayfa): Tüm işyeri/sicil dönemleri ve borç türleri ayrıştırıldı. Yeni PDF ekleyebilir veya Temizle ile sıfırlayabilirsiniz.`
+      );
+    } catch {
+      setAnalysisNote(
+        `❌ PDF dosyası okunurken bir hata oluştu. Lütfen geçerli bir SGK Dönem Borç Dökümü PDF'si seçin.`
+      );
+    } finally {
+      setPdfLoading(false);
+    }
+  };
+
   const handleToggleMonthStatus = (wpIdx: number, donem: string) => {
     setIsyerleri((prev) =>
       prev.map((wp, idx) => {
@@ -1210,6 +1331,55 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
     }
   }, []);
 
+  useEffect(() => {
+    if (onPeriodsChange) {
+      const mergedMap = new Map<
+        string,
+        { donem: string; genelToplam: number; primAsil: number; isIcra: boolean; isCariDonem: boolean; is7440?: boolean }
+      >();
+      isyerleri.forEach((wp) => {
+        wp.aylar.forEach((m) => {
+          const existing = mergedMap.get(m.donem);
+          if (existing) {
+            existing.genelToplam = Math.round((existing.genelToplam + (m.genelToplam || 0)) * 100) / 100;
+            existing.primAsil = Math.round((existing.primAsil + (m.primAsil || 0)) * 100) / 100;
+            existing.isIcra = existing.isIcra || m.isIcra;
+            existing.isCariDonem = existing.isCariDonem || m.isCariDonem;
+            existing.is7440 = Boolean(existing.is7440 && m.is7440);
+          } else {
+            mergedMap.set(m.donem, {
+              donem: m.donem,
+              genelToplam: Math.round((m.genelToplam || 0) * 100) / 100,
+              primAsil: Math.round((m.primAsil || 0) * 100) / 100,
+              isIcra: m.isIcra,
+              isCariDonem: m.isCariDonem,
+              is7440: m.is7440,
+            });
+          }
+        });
+      });
+      onPeriodsChange(Array.from(mergedMap.values()));
+    }
+
+    if (onSicillerChange) {
+      const sicilList: SicilDokumOzet[] = isyerleri.map((wp, idx) => ({
+        id: `panel-sicil-${idx}-${wp.sicilNo || 'nosicil'}`,
+        sicilNo: wp.sicilNo || '',
+        unvan: wp.unvan || `${idx + 1}. İşyeri`,
+        has7440: wp.has7440,
+        donemler: wp.aylar.map((m) => ({
+          donem: m.donem,
+          genelToplam: Math.round((m.genelToplam || 0) * 100) / 100,
+          primAsil: Math.round((m.primAsil || 0) * 100) / 100,
+          isIcra: m.isIcra,
+          isCariDonem: m.isCariDonem,
+          is7440: m.is7440,
+        })),
+      }));
+      onSicillerChange(sicilList);
+    }
+  }, [isyerleri, onPeriodsChange, onSicillerChange]);
+
   const handlePrint = () => {
     window.print();
   };
@@ -1224,20 +1394,36 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
     {} as Record<string, number>
   );
 
+  const hasAny7440 = isyerleri.some((wp) => wp.has7440 || wp.aylar.some((m) => m.is7440));
+  const post7440Totals = isyerleri.reduce(
+    (acc, curr) => {
+      curr.aylar
+        .filter((m) => !m.is7440)
+        .forEach((m) => {
+          Object.keys(curr.totals).forEach((k) => {
+            acc[k] = (acc[k] || 0) + ((m as any)[k] || 0);
+          });
+        });
+      return acc;
+    },
+    {} as Record<string, number>
+  );
+
   const allIsverenMonths = Array.from(
     new Set(
       isyerleri.flatMap((wp) =>
-        wp.aylar.filter((m) => !m.isIcra && !m.isCariDonem).map((m) => m.donem)
+        wp.aylar.filter((m) => !m.isIcra && !m.isCariDonem && !m.is7440).map((m) => m.donem)
       )
     )
   );
 
-  // Manuel Aktarım Fonksiyonu: Varsayılan olarak Genel Toplamı aktarır
+  // Manuel Aktarım Fonksiyonu: 7440 af kapsamı (≤2022/12) varsa onu hariç tutup 2023/01+ tutarını aktarır
   const handleTransfer = (useGenel: boolean = true) => {
     if (!onTransferToTecil) return;
+    const sourceTotals = hasAny7440 ? post7440Totals : grandTotals;
     const targetAmount = useGenel
-      ? (grandTotals.genelToplam > 0 ? grandTotals.genelToplam : grandTotals.toplamAsil)
-      : (grandTotals.toplamAsil > 0 ? grandTotals.toplamAsil : grandTotals.genelToplam);
+      ? (sourceTotals.genelToplam > 0 ? sourceTotals.genelToplam : sourceTotals.toplamAsil)
+      : (sourceTotals.toplamAsil > 0 ? sourceTotals.toplamAsil : sourceTotals.genelToplam);
 
     if (targetAmount > 0) {
       const firstWp = isyerleri[0];
@@ -1247,7 +1433,7 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
         firstWp?.sicilNo,
         firstWp?.adres,
         firstWp?.sgm,
-        computeBorcTuruDagilimi(grandTotals, !useGenel)
+        computeBorcTuruDagilimi(sourceTotals, !useGenel)
       );
     }
   };
@@ -1264,7 +1450,11 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full p-4 sm:px-6 flex items-center justify-between text-left transition-colors cursor-pointer group"
+        className={`w-full p-4 sm:px-6 flex items-center justify-between text-left transition-colors cursor-pointer group ${
+          guideMode === 'gps_pulse' && !isOpen && isyerleri.length === 0
+            ? 'ring-2 ring-inset ring-amber-400/70'
+            : ''
+        }`}
         style={{
           backgroundColor: isOpen ? 'var(--bg-elevated)' : 'var(--bg-secondary)',
         }}
@@ -1281,6 +1471,11 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
               <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-indigo-600 text-white font-bold tracking-wide">
                 Açılır / Kapanır Panel
               </span>
+              <AssistantTooltipPin
+                guideMode={guideMode}
+                title="Dönem Borç Dökümü Paneli"
+                body="Paneli açıp SGK dökümünüzü yapıştırırsanız veya PDF seçerseniz İCRA / İŞVEREN / 7440 dönemleri ayrılır ve Genel Toplam tek tıkla aşağıdaki tecil hesaplamasına aktarılır."
+              />
             </div>
             <p className="text-xs text-slate-500 font-medium">
               SGK sisteminden yapıştırdığınız döküm otomatik taranır: prim aslı altı çizili olanlar <strong><u>İCRADA</u></strong>, altı çizili olmayanlar <strong>İŞVERENDE</strong> gösterilir.
@@ -1303,6 +1498,60 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
       {/* Açılır / Kapanır İçerik */}
       {isOpen && (
         <div className="p-4 sm:p-6 border-t space-y-6" style={{ borderColor: 'var(--border-primary)' }}>
+          <SectionAssistantBanner
+            sectionId="dokum"
+            guideMode={guideMode}
+            onSelectGuideMode={onSelectGuideMode}
+            classicBadge="DÖKÜM YARDIMCISI"
+            classicText="e-Devlet / MOSİP tablosunu kopyalayıp doğrudan yapıştırın veya çoklu PDF seçin. Altı çizili tutarlar İCRADA, normal tutarlar İŞVERENDE sayılır; 7440 (≤2022/12) dönemleri otomatik hariç tutulur."
+            gpsText={
+              isyerleri.length === 0
+                ? '1. Adım: Parlayan "PDF Yükle (Çoklu)" butonuna tıklayın veya parlayan SGK Veri Girişi kutusuna dökümü yapıştırın.'
+                : hasAny7440
+                ? '7440 sonrası güncel borç ayrıştırıldı — parlayan "7440 Sonrası Toplamı Aktar" butonuyla tecile geçin.'
+                : 'Dönem dökümü hazır — parlayan "Genel Toplamı Borç Tutarına Aktar" butonuyla hesaplamaya aktarın.'
+            }
+            gpsBadge={isyerleri.length > 0 ? `${isyerleri.length} İşyeri Ayrıştırıldı` : 'Veri Bekleniyor'}
+            gpsCompleted={isyerleri.length > 0}
+            stripTitle="3 Karede Dönem Borç Dökümü"
+            stripFrames={[
+              {
+                badge: '1. KARE',
+                title: 'Yapıştır veya PDF Seç',
+                desc: 'e-Devlet / SGK metnini yapıştırın ya da birden fazla PDF seçin.',
+              },
+              {
+                badge: '2. KARE',
+                title: 'İcra & 7440 Ayrımı',
+                desc: 'İCRA, İŞVEREN ve ≤2022/12 (7440) dönemleri otomatik ayrılır.',
+              },
+              {
+                badge: '3. KARE',
+                title: 'Tecile Aktar',
+                desc: 'Genel Toplam + borçlu bilgileri tek tıkla aşağıdaki forma iner.',
+              },
+            ]}
+            voiceText="Dönem Borç Dökümü panelindesiniz. SGK sisteminden kopyaladığınız dökümü yapıştırabilir veya PDF Yükle butonuyla birden fazla işyerini tek seferde ayrıştırabilirsiniz."
+            sgkMap={{
+              portalTitle: 'SGK Portalında Dönem Borç Dökümü Yolu',
+              menuPath: ['SGK İşveren Sistemi', 'Borç Sorgulama / Ödeme', 'İşveren Borç Görüntüleme'],
+              targetItem: 'Dönem Borç Dökümü (PDF / Kopyala)',
+              checkTitle: 'Bu Panel Ne Yapar?',
+              checkLines: [
+                'Altı çizili / kırmızı satırlar ➔ İCRADA ayrılır',
+                '≤ 2022/12 dönemi + 7440 izi ➔ Tecil dışı işaretlenir',
+                'Genel Toplam ➔ Aşağıdaki Borç Tutarına aktarılır',
+              ],
+            }}
+            smartDropbox={{
+              title: 'Hızlı Döküm PDF Yükleme',
+              desc: '1 veya birden fazla Dönem Borç Dökümü PDF dosyasını tek seferde seçip ayrıştırın.',
+              buttonLabel: pdfLoading ? 'Okunuyor...' : 'Döküm PDF Seç',
+              onAction: () => pdfInputRef.current?.click(),
+              statusBadge: isyerleri.length > 0 ? `${isyerleri.length} işyeri yüklü` : undefined,
+            }}
+          />
+
           {/* Üst Bar: Veri Girişi ve Hızlı Aksiyonlar */}
           <div
             className="p-4 rounded-2xl border space-y-3"
@@ -1315,32 +1564,73 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
               <label className="font-extrabold text-xs flex items-center gap-2 text-indigo-900 dark:text-indigo-300">
                 <FileText className="w-4 h-4 text-indigo-600" />
                 <span>SGK Veri Girişi (e-Devlet veya SGK sisteminden kopyalayıp doğrudan yapıştırın)</span>
+                <AssistantTooltipPin
+                  guideMode={guideMode}
+                  title="Akıllı Yapıştırma & Çoklu Sicil"
+                  body="Birden fazla işyeri dökümünü alt alta yapıştırabilirsiniz; sistem her Sicil No bloğunu ayrı sekme/kart olarak ayırır."
+                />
               </label>
 
               <div className="flex items-center gap-2 flex-wrap">
-                {onTransferToTecil && (grandTotals.genelToplam > 0 || grandTotals.toplamAsil > 0) && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => handleTransfer(true)}
-                      className="px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer"
-                      title="Dönem dökümündeki Genel Toplam tutarını aşağıdaki Borç Tutarı (Prim Aslı) alanına aktarır"
-                    >
-                      <ArrowDownToLine className="w-3.5 h-3.5" />
-                      <span>⚡ Genel Toplamı Borç Tutarına Aktar ({formatTL(grandTotals.genelToplam > 0 ? grandTotals.genelToplam : grandTotals.toplamAsil)} ₺)</span>
-                    </button>
-                    {grandTotals.toplamAsil > 0 && grandTotals.toplamAsil !== grandTotals.genelToplam && (
+                {onTransferToTecil && (grandTotals.genelToplam > 0 || grandTotals.toplamAsil > 0) && (() => {
+                  const activeTotals = hasAny7440 ? post7440Totals : grandTotals;
+                  const transferVal = activeTotals.genelToplam > 0 ? activeTotals.genelToplam : activeTotals.toplamAsil;
+                  return (
+                    <>
                       <button
                         type="button"
-                        onClick={() => handleTransfer(false)}
-                        className="px-2.5 py-1.5 rounded-lg border border-teal-600/40 text-teal-700 dark:text-teal-300 hover:bg-teal-500/10 font-bold text-xs flex items-center gap-1 transition-all cursor-pointer"
-                        title="Gecikme zamları hariç sadece prim asılları toplamını aktarır"
+                        onClick={() => handleTransfer(true)}
+                        className={`px-3 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-black text-xs flex items-center gap-1.5 shadow-sm transition-all cursor-pointer ${
+                          guideMode === 'gps_pulse' && isyerleri.length > 0
+                            ? 'ring-4 ring-amber-400 animate-pulse shadow-lg'
+                            : ''
+                        }`}
+                        title={
+                          hasAny7440
+                            ? '7440 yapılandırması (≤2022/12) hariç 2023/01 ve sonrası Genel Toplam tutarını Borç Tutarına aktarır'
+                            : 'Dönem dökümündeki Genel Toplam tutarını aşağıdaki Borç Tutarı (Prim Aslı) alanına aktarır'
+                        }
                       >
-                        <span>Prim Aslını Aktar ({formatTL(grandTotals.toplamAsil)} ₺)</span>
+                        <ArrowDownToLine className="w-3.5 h-3.5" />
+                        <span>
+                          ⚡ {hasAny7440 ? '7440 Sonrası Toplamı Aktar' : 'Genel Toplamı Borç Tutarına Aktar'} ({formatTL(transferVal)} ₺)
+                        </span>
                       </button>
-                    )}
-                  </>
-                )}
+                      {activeTotals.toplamAsil > 0 && activeTotals.toplamAsil !== activeTotals.genelToplam && (
+                        <button
+                          type="button"
+                          onClick={() => handleTransfer(false)}
+                          className="px-2.5 py-1.5 rounded-lg border border-teal-600/40 text-teal-700 dark:text-teal-300 hover:bg-teal-500/10 font-bold text-xs flex items-center gap-1 transition-all cursor-pointer"
+                          title="Gecikme zamları hariç sadece prim asılları toplamını aktarır"
+                        >
+                          <span>Prim Aslını Aktar ({formatTL(activeTotals.toplamAsil)} ₺)</span>
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
+                <input
+                  ref={pdfInputRef}
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  multiple
+                  onChange={handlePdfUpload}
+                  className="hidden"
+                />
+                <button
+                  type="button"
+                  disabled={pdfLoading}
+                  onClick={() => pdfInputRef.current?.click()}
+                  className={`px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-colors cursor-pointer ${
+                    guideMode === 'gps_pulse' && isyerleri.length === 0
+                      ? 'ring-4 ring-amber-400 animate-pulse shadow-lg'
+                      : ''
+                  }`}
+                  title="Bir veya birden fazla SGK Dönem Borç Dökümü PDF dosyasını seçip otomatik ayrıştırır"
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  <span>{pdfLoading ? 'PDF Okunuyor...' : 'PDF Yükle (Çoklu)'}</span>
+                </button>
                 <button
                   type="button"
                   onClick={() => {
@@ -1368,7 +1658,11 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
 
             <textarea
               ref={textareaRef}
-              className="w-full h-36 p-3 font-mono text-xs rounded-xl border focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              className={`w-full h-36 p-3 font-mono text-xs rounded-xl border focus:ring-2 focus:ring-indigo-500 focus:outline-none transition-all ${
+                guideMode === 'gps_pulse' && isyerleri.length === 0
+                  ? 'ring-4 ring-amber-400 animate-pulse shadow-lg'
+                  : ''
+              }`}
               style={{
                 backgroundColor: 'var(--bg-input)',
                 borderColor: 'var(--border-primary)',
@@ -1427,19 +1721,34 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
                   SGK veya e-Devlet MOSİP ekranından kopyaladığınız dönem borç dökümü metnini yukarıdaki alana yapıştırdığınızda işyeri ve dönemler anında listelenecek, Genel Toplam doğrudan Borç Tutarı (Prim Aslı) alanına aktarılacaktır.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setRawText(DEFAULT_RAW_SAMPLE);
-                  detectedIcraSetRef.current = new Set(INITIAL_SAMPLE_ICRA);
-                  detectedIsverenSetRef.current = new Set(INITIAL_SAMPLE_ISVEREN);
-                  executeParsing(DEFAULT_RAW_SAMPLE, INITIAL_SAMPLE_ICRA, INITIAL_SAMPLE_ISVEREN, false);
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Örnek Dökümü Yükle</span>
-              </button>
+              <div className="flex items-center justify-center gap-2 flex-wrap">
+                <button
+                  type="button"
+                  disabled={pdfLoading}
+                  onClick={() => pdfInputRef.current?.click()}
+                  className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-bold rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs transition-colors cursor-pointer ${
+                    guideMode === 'gps_pulse' && isyerleri.length === 0
+                      ? 'ring-4 ring-amber-400 animate-pulse shadow-lg'
+                      : ''
+                  }`}
+                >
+                  <FileUp className="w-3.5 h-3.5" />
+                  <span>{pdfLoading ? 'PDF Okunuyor...' : 'Dönem Borç Dökümü PDF Yükle'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRawText(DEFAULT_RAW_SAMPLE);
+                    detectedIcraSetRef.current = new Set(INITIAL_SAMPLE_ICRA);
+                    detectedIsverenSetRef.current = new Set(INITIAL_SAMPLE_ISVEREN);
+                    executeParsing(DEFAULT_RAW_SAMPLE, INITIAL_SAMPLE_ICRA, INITIAL_SAMPLE_ISVEREN, false);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Örnek Dökümü Yükle</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -1698,7 +2007,14 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
                           <td className="p-2 border-r text-left font-sans whitespace-nowrap">
                             <div className="flex items-center gap-1.5">
                               <span className="font-bold text-slate-800 dark:text-slate-200 w-16">{m.donem}</span>
-                              {m.isCariDonem ? (
+                              {m.is7440 ? (
+                                <span
+                                  className="text-[10px] bg-violet-100 dark:bg-violet-950/70 text-violet-800 dark:text-violet-200 px-2.5 py-0.5 rounded-full font-black border border-violet-300 dark:border-violet-700"
+                                  title="7440 Sayılı Kanun yapılandırması (≤2022/12) kapsamında olduğundan 6183/48 tecile dahil edilmez"
+                                >
+                                  7440 YAPILANDIRMA
+                                </span>
+                              ) : m.isCariDonem ? (
                                 <span className="text-[10px] bg-blue-100 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 px-2.5 py-0.5 rounded-full font-bold border border-blue-200">
                                   CARİ DÖNEM
                                 </span>
@@ -1781,31 +2097,40 @@ export const DonemBorcDokumu: React.FC<DonemBorcDokumuProps> = ({ onTransferToTe
                   </table>
                 </div>
 
-                {/* 2026/24 Genelgesi Dönem Kapsam Kontrolü */}
+                {/* 2026/24 Genelgesi Dönem Kapsam & 7440 Kontrolü */}
                 {(() => {
-                  const nonScopeMonths = wp.aylar.filter((m) => m.donem > '2026/11');
-                  const scopeMonthsCount = wp.aylar.length - nonScopeMonths.length;
+                  const months7440 = wp.aylar.filter((m) => m.is7440);
+                  const nonScopeMonths = wp.aylar.filter((m) => !m.is7440 && m.donem > '2026/11');
+                  const scopeMonths = wp.aylar.filter((m) => !m.is7440 && m.donem <= '2026/11');
+                  const scopeTotal = scopeMonths.reduce((s, m) => s + (m.genelToplam || 0), 0);
                   return (
                     <div
                       className={`p-3 rounded-xl border text-xs flex items-start gap-2.5 ${
-                        nonScopeMonths.length > 0
+                        nonScopeMonths.length > 0 || months7440.length > 0
                           ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800 text-amber-950 dark:text-amber-100'
                           : 'bg-teal-50/60 dark:bg-teal-950/30 border-teal-200 dark:border-teal-800 text-teal-950 dark:text-teal-100'
                       }`}
                     >
-                      <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 ${nonScopeMonths.length > 0 ? 'text-amber-600' : 'text-teal-600'}`} />
+                      <CheckCircle2 className={`w-4 h-4 shrink-0 mt-0.5 ${nonScopeMonths.length > 0 || months7440.length > 0 ? 'text-amber-600' : 'text-teal-600'}`} />
                       <div className="space-y-1">
                         <div className="font-bold">
                           2026/24 Genelgesi (%18 Faiz) Dönem Kapsam Kontrolü:
                         </div>
+                        {months7440.length > 0 && (
+                          <p className="text-[11px] leading-relaxed text-violet-900 dark:text-violet-200 font-semibold">
+                            🛡️ <strong>7440 Yapılandırma Tespit Edildi:</strong> ≤2022/12 kapsamındaki{' '}
+                            <strong>{months7440.length} dönem</strong> af/yapılandırma kapsamında olduğu için tecil hesabından hariç tutuldu;{' '}
+                            <strong>yalnızca yapılandırma sonrası ({scopeMonths.length} dönem • {formatTL(scopeTotal)} ₺)</strong> 6183/48 kapsamına alınır.
+                          </p>
+                        )}
                         {nonScopeMonths.length > 0 ? (
                           <p className="text-[11px] leading-relaxed">
-                            <strong>{scopeMonthsCount} dönem</strong> 2026/11 (Kasım dâhil) ve öncesi olduğundan %18 tecil faizi kapsamındadır.{' '}
+                            <strong>{scopeMonths.length} dönem</strong> (2026/11 ve öncesi{months7440.length > 0 ? ', 7440 sonrası' : ''}) %18 tecil faizi kapsamındadır.{' '}
                             <strong>{nonScopeMonths.map((m) => m.donem).join(', ')}</strong> dönem(ler)i ödeme vadesi 31.01.2027 sonrasına denk geldiği için (2026/12 ve sonrası) bu plana dâhil edilmez; yürürlükteki oranla ayrı tecil talep edilir.
                           </p>
                         ) : (
                           <p className="text-[11px] leading-relaxed">
-                            Listelenen tüm dönemler (<strong>2026/11 ve öncesi</strong>) 2026/24 Genelgesi (%18 tecil faizi) tarih kapsamındadır. İcraya intikal etmiş tüm borçlar ile 01.02.2027'ye kadar kesinleşmiş İPC'ler en geç <strong>01.02.2027</strong> tarihine kadar peşinatı ödenerek %18 ile tecil edilebilir.
+                            {months7440.length > 0 ? '7440 sonrası kalan' : 'Listelenen tüm'} <strong>{scopeMonths.length} dönem</strong> (2026/11 ve öncesi) 2026/24 Genelgesi (%18 tecil faizi) tarih kapsamındadır. İcraya intikal etmiş borçlar ile 01.02.2027'ye kadar kesinleşmiş İPC'ler en geç <strong>01.02.2027</strong> tarihine kadar peşinatı ödenerek %18 ile tecil edilebilir.
                           </p>
                         )}
                       </div>

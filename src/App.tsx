@@ -5,7 +5,19 @@ import { TaksitTablosu } from './components/TaksitTablosu';
 import { VadeKarsilastirma } from './components/VadeKarsilastirma';
 import { TaksitFormuModal } from './components/TaksitFormuModal';
 import { DonemBorcDokumu, BorcTuruDagilimi } from './components/DonemBorcDokumu';
+import {
+  TecilUygunlukAnalizi,
+  DonemOzetItem,
+  SicilDokumOzet,
+  GuideDemoMode,
+  GUIDE_MODE_OPTIONS,
+} from './components/TecilUygunlukAnalizi';
 import { MuvafakatnameModal } from './components/MuvafakatnameModal';
+import {
+  SectionAssistantBanner,
+  AssistantTooltipPin,
+  GlobalSiteAssistant,
+} from './components/SectionAssistantBanner';
 import { SiteStatusModal } from './components/SiteStatusModal';
 import { AnalyticsModal } from './components/AnalyticsModal';
 import { AdminAuthModal } from './components/AdminAuthModal';
@@ -35,14 +47,15 @@ import {
   FileText,
   FileCheck,
   FileSignature,
-  Lock,
   BarChart3,
   BookOpen,
   Clock
 } from 'lucide-react';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth, isFirebaseAdminUser } from './firebase';
 import { safeStorage } from './utils/storage';
 import { fetchSiteStatus, updateSiteStatus } from './utils/siteStatusService';
-import { initAnalytics, trackEvent } from './utils/analytics';
+import { initAnalytics, trackEvent, signOutAdminGoogle } from './utils/analytics';
 
 export default function App() {
   const [theme, setTheme] = useState<'light' | 'dark' | 'amoled'>(() => {
@@ -51,6 +64,15 @@ export default function App() {
   const [colorTheme, setColorTheme] = useState<string>(() => {
     return safeStorage.getItem('themeColor', 'sgk') || 'sgk';
   });
+  const [guideMode, setGuideMode] = useState<GuideDemoMode>(() => {
+    const saved = safeStorage.getItem('sgk_tecil_guide_mode', 'gps_pulse') as GuideDemoMode;
+    return GUIDE_MODE_OPTIONS.some((o) => o.id === saved) ? saved : 'gps_pulse';
+  });
+
+  const handleSelectGuideMode = (nextMode: GuideDemoMode) => {
+    setGuideMode(nextMode);
+    safeStorage.setItem('sgk_tecil_guide_mode', nextMode);
+  };
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
@@ -82,7 +104,9 @@ export default function App() {
     setDrawerOpen(true);
   };
 
-  // Taksit Formu Modal state
+  // Taksit Formu & Döküm Modal state
+  const [dokumOpen, setDokumOpen] = useState(false);
+  const [hesapYesNoStep, setHesapYesNoStep] = useState<1 | 2 | 3>(1);
   const [taksitFormuOpen, setTaksitFormuOpen] = useState(false);
   const [muvafakatnameOpen, setMuvafakatnameOpen] = useState(false);
 
@@ -103,7 +127,7 @@ export default function App() {
     window.location.hostname === '127.0.0.1'
   );
 
-  // Canlı bağlantıda (ais-pre-...) PIN ile yönetici girişi yapılmış mı?
+  // Canlı bağlantıda (ais-pre-...) PIN veya yetkili Google hesabıyla (benbilmem812@gmail.com) yönetici girişi yapılmış mı?
   const [adminUnlockedSession, setAdminUnlockedSession] = useState<boolean>(() => {
     try {
       return sessionStorage.getItem('sgk_admin_unlocked') === 'true';
@@ -111,7 +135,16 @@ export default function App() {
       return false;
     }
   });
+  const [isGoogleAdmin, setIsGoogleAdmin] = useState<boolean>(() => isFirebaseAdminUser(auth.currentUser));
   const [previewVisitorView, setPreviewVisitorView] = useState(false);
+  const canSeeAdminOnly = (adminUnlockedSession || isGoogleAdmin) && !previewVisitorView;
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (user) => {
+      setIsGoogleAdmin(isFirebaseAdminUser(user));
+    });
+    return unsub;
+  }, []);
 
   // Sunucudan site durumunu ilk yüklemede ve periyodik olarak sorgula
   useEffect(() => {
@@ -143,15 +176,19 @@ export default function App() {
   }, []);
 
   const [adminAuthModalOpen, setAdminAuthModalOpen] = useState(false);
-  const [pendingAdminAction, setPendingAdminAction] = useState<'status' | 'analytics' | null>(null);
+  const [pendingAdminAction, setPendingAdminAction] = useState<'status' | 'analytics' | 'uygunluk' | null>(null);
 
-  // Yönetici bölümlerine erişim kontrolü (Yalnızca PIN doğrulamalı)
-  const handleOpenAdminSection = (section: 'status' | 'analytics') => {
-    if (adminUnlockedSession) {
+  // Yönetici bölümlerine erişim kontrolü (Yalnızca PIN veya Yetkili Google hesabı doğrulamalı)
+  const handleOpenAdminSection = (section: 'status' | 'analytics' | 'uygunluk') => {
+    if (canSeeAdminOnly) {
       if (section === 'status') {
         setSiteStatusModalOpen(true);
-      } else {
+      } else if (section === 'analytics') {
         setAnalyticsModalOpen(true);
+      } else {
+        setTimeout(() => {
+          document.getElementById('tecil-uygunluk-analizi-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 100);
       }
     } else {
       setPendingAdminAction(section);
@@ -169,6 +206,11 @@ export default function App() {
       setSiteStatusModalOpen(true);
     } else if (pendingAdminAction === 'analytics') {
       setAnalyticsModalOpen(true);
+    } else if (pendingAdminAction === 'uygunluk') {
+      showToast('Uygunluk Analizi paneli yalnızca sizin oturumunuz için açıldı.');
+      setTimeout(() => {
+        document.getElementById('tecil-uygunluk-analizi-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 150);
     }
     setPendingAdminAction(null);
   };
@@ -204,7 +246,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isDevHost, adminUnlockedSession]);
+  }, [isDevHost, canSeeAdminOnly]);
 
   // Genelge Modu: '2026-24' (03.12.2026 - 01.02.2027 %18 Faiz) | 'standart' (2024/12 & 2026/15)
   const [genelgeModu, setGenelgeModu] = useState<'2026-24' | 'standart'>('2026-24');
@@ -221,6 +263,8 @@ export default function App() {
   const [pesinatMode, setPesinatMode] = useState<'taksiteGore' | 'yuzdeOn' | 'manuel'>('taksiteGore');
   const [pesinatInput, setPesinatInput] = useState('');
   const [borcTuruDagilimi, setBorcTuruDagilimi] = useState<BorcTuruDagilimi | null>(null);
+  const [dokumDonemleri, setDokumDonemleri] = useState<DonemOzetItem[]>([]);
+  const [dokumSicilleri, setDokumSicilleri] = useState<SicilDokumOzet[]>([]);
 
   // Accordion toggles
   const [likiditeOpen, setLikiditeOpen] = useState(false);
@@ -579,10 +623,12 @@ export default function App() {
         onOpenMuvafakatname={() => setMuvafakatnameOpen(true)}
         theme={theme}
         onSelectTheme={(t) => setTheme(t)}
+        guideMode={guideMode}
+        onSelectGuideMode={handleSelectGuideMode}
         isSiteOpen={isSiteOpen}
         onOpenSiteStatusModal={() => handleOpenAdminSection('status')}
         onOpenAnalytics={() => handleOpenAdminSection('analytics')}
-        isAdmin={adminUnlockedSession}
+        isAdmin={canSeeAdminOnly}
       />
 
       {/* Main Container */}
@@ -597,7 +643,15 @@ export default function App() {
 
         {/* SGK Dönem Borç Dökümü Açılır / Kapanır Panel */}
         <div id="donem-borc-dokumu-section">
-          <DonemBorcDokumu onTransferToTecil={handleTransferFromDokum} />
+          <DonemBorcDokumu
+            onTransferToTecil={handleTransferFromDokum}
+            onPeriodsChange={setDokumDonemleri}
+            onSicillerChange={setDokumSicilleri}
+            guideMode={guideMode}
+            onSelectGuideMode={handleSelectGuideMode}
+            isOpen={dokumOpen}
+            onToggleOpen={setDokumOpen}
+          />
         </div>
 
         {/* Resmî SGK Taksit Formları Açılır / Kapanır Panel (Ek-1 & Ek-1/b) */}
@@ -621,6 +675,8 @@ export default function App() {
           initialBorclu={borcluInfo}
           faizOrani={parseFaizOrani(faizOraniInput)}
           genelgeModu={genelgeModu}
+          guideMode={guideMode}
+          onSelectGuideMode={handleSelectGuideMode}
         />
 
         {/* Calculation Input Card */}
@@ -686,6 +742,180 @@ export default function App() {
             </div>
           </div>
 
+          <SectionAssistantBanner
+            sectionId="hesaplama"
+            guideMode={guideMode}
+            onSelectGuideMode={handleSelectGuideMode}
+            classicBadge="TECİL ASİSTANI"
+            classicText={
+              currentBorc <= 0
+                ? 'Borç tutarını doğrudan yazabilir veya yukarıdaki Dönem Borç Dökümü panelinden tek tıkla aktarabilirsiniz. 2026/24 Genelgesi (%18 faiz) kapsamında 48 aya kadar raporsuz tecil hesaplanır.'
+                : genelgeModu === '2026-24' && taksitSayisi <= 48
+                ? `${formatTL(currentBorc)} TL borç için ${taksitSayisi} ay (48 ay ve altı) seçili — Çok Zor Durum Raporu (Ek-1/a) gerekmez, sadece Ek-1 yeterlidir. Giriş kutularının hemen altındaki "Hesapla ve Planı Güncelle" butonuna tıklayın.`
+                : `${taksitSayisi} ay vade için likidite oranının ≤ 0,50 olması ve Ek-1/a veya Ek-1/b düzenlenmesi gerekir; alttaki Likidite Hesaplayıcıyı kullanabilirsiniz.`
+            }
+            gpsText={
+              currentBorc <= 0
+                ? '1. Adım: Parlayan "Borç Tutarı (Prim Aslı)" kutusuna tutar girin veya yukarıdaki Döküm Panelinden aktarın.'
+                : !hesapSonucu
+                ? '2. Adım: Parlayan "Hesapla ve Planı Güncelle" butonuna tıklayarak ödeme planını oluşturun.'
+                : 'Ödeme planı oluşturuldu — alt bölümden alternatif vade kıyaslayın veya Ek-1 / Muvafakatname açın.'
+            }
+            gpsBadge={currentBorc <= 0 ? 'Borç Girin' : !hesapSonucu ? 'Hesapla' : 'Plan Hazır ✓'}
+            gpsCompleted={Boolean(hesapSonucu)}
+            stripTitle="3 Karede Tecil Planı Hesaplama"
+            stripFrames={[
+              {
+                badge: '1. KARE',
+                title: 'Borç & Vade Belirle',
+                desc: 'Borç tutarını girin; 2026/24’te 48 ay raporsuz, likidite ≤ 0,50 ise 72 ay seçebilirsiniz.',
+              },
+              {
+                badge: '2. KARE',
+                title: 'Peşinat & Teminat Kontrol',
+                desc: 'Peşinat tarihi son 01.02.2027 olmalı; 10M TL altında teminat gerekmez.',
+              },
+              {
+                badge: '3. KARE',
+                title: 'Hesapla & Form Üret',
+                desc: 'Ödeme planını çıkarıp Ek-1 Başvuru Formunu hazır verilerle açın.',
+              },
+            ]}
+            voiceText="Borç ve Tecil Parametreleri bölümündesiniz. Borç tutarını ve taksit sayısını girerek 2026 taksim 24 genelgesi yüzde on sekiz faiz oranına göre aylık taksit planını hesaplayabilirsiniz."
+            sgkMap={{
+              portalTitle: '2026/24 Genelgesi Önemli Kurallar & Yetki Haritası',
+              menuPath: ['Vade: ≤ 48 Ay (Raporsuz - Tek Ek-1)', 'Vade: 49–72 Ay (Likidite ≤ 0,50 + Ek-1/a veya Ek-1/b)', 'Teminat Sınırı: 10.000.000 TL (Üstünün %50’si)'],
+              targetItem: 'Son Başvuru ve İlk Peşinat: 01.02.2027',
+              checkTitle: 'Yetki & Avantaj:',
+              checkLines: [
+                'Yıllık Tecil Faizi: %18 (03.12.2026 sonrası tüm taksitlerde)',
+                'İlk taksit ödenince araç yakalama şerhleri kalkar',
+                'SGM/İl Yetkisi (İst/Ank/İzm 18M, Büyükşehir 15M, Diğer 13M TL)',
+              ],
+            }}
+            smartDropbox={{
+              title: 'Döküm PDF / Metninden Otomatik Doldur',
+              desc: 'Elle tek tek yazmak yerine Dönem Borç Dökümünü yükleyin; toplam borç ve firma bilgileri buraya insin.',
+              buttonLabel: 'Dönem Dökümünü Aç',
+              onAction: () => {
+                setDokumOpen(true);
+                document.getElementById('donem-borc-dokumu-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              },
+            }}
+            yesNoNode={
+              <div className="p-3.5 rounded-2xl border border-indigo-500/40 bg-indigo-500/5 space-y-2.5">
+                <div className="flex items-center justify-between text-[11px] font-black text-indigo-700 dark:text-indigo-300">
+                  <span>Hızlı Hesaplama Rehberi ({hesapYesNoStep} / 3)</span>
+                  <div className="flex items-center gap-1">
+                    {[1, 2, 3].map((dot) => (
+                      <button
+                        key={dot}
+                        type="button"
+                        onClick={() => setHesapYesNoStep(dot as 1 | 2 | 3)}
+                        className={`h-1.5 rounded-full transition-all cursor-pointer ${
+                          hesapYesNoStep === dot ? 'bg-indigo-600 w-8' : 'bg-indigo-300/60 dark:bg-slate-700 w-5'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                {hesapYesNoStep === 1 && (
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      1. Elinizde borcu çekeceğimiz SGK Dönem Borç Dökümü / PDF var mı?
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setDokumOpen(true);
+                          document.getElementById('donem-borc-dokumu-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Evet, Dökümü Aç
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setHesapYesNoStep(2)}
+                        className="px-3 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-bold cursor-pointer"
+                      >
+                        Hayır, Tutarı Elle Gireceğim ➔
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {hesapYesNoStep === 2 && (
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      2. Raporsuz en fazla 48 ay mı, yoksa 49–72 ay uzun vade mi seçmek istersiniz?
+                    </div>
+                    <div className="flex gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setHesapYesNoStep(1)}
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-bold cursor-pointer"
+                      >
+                        ◀ Geri
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (taksitSayisi > 48) handleTaksitSayisiChange(48);
+                          setHesapYesNoStep(3);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        ≤ 48 Ay (Raporsuz - Tek Ek-1)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (taksitSayisi <= 48) handleTaksitSayisiChange(60);
+                          setLikiditeOpen(true);
+                          setHesapYesNoStep(3);
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        49–72 Ay (Likidite ≤ 0,50)
+                      </button>
+                    </div>
+                  </div>
+                )}
+                {hesapYesNoStep === 3 && (
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      3. Şimdi ödeme planını hesaplayıp resmi başvuru formunu açalım mı?
+                    </div>
+                    <div className="flex gap-2 flex-wrap">
+                      <button
+                        type="button"
+                        onClick={() => setHesapYesNoStep(2)}
+                        className="px-2.5 py-1.5 rounded-xl border border-slate-300 dark:border-slate-700 text-[11px] font-bold cursor-pointer"
+                      >
+                        ◀ Geri
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => runCalculation()}
+                        className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-black cursor-pointer"
+                      >
+                        Planı Hesapla ✓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTaksitFormuOpen(true)}
+                        className="px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-bold cursor-pointer"
+                      >
+                        Ek-1 Formunu Aç
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            }
+          />
+
           {/* Form Grid */}
           <form
             onSubmit={(e) => {
@@ -698,7 +928,14 @@ export default function App() {
               {/* Borç Tutarı */}
               <div className="space-y-1.5 sm:col-span-2">
                 <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center justify-between">
-                  <span>Borç Tutarı (Prim Aslı) *</span>
+                  <span className="inline-flex items-center">
+                    <span>Borç Tutarı (Prim Aslı) *</span>
+                    <AssistantTooltipPin
+                      guideMode={guideMode}
+                      title="Borç Tutarı (Prim Aslı + GZ)"
+                      body="Tecile konu toplam borç tutarını nokta koymadan veya yukarıdaki Dönem Borç Dökümünden aktararak girebilirsiniz. 10.000.000 TL altında teminat aranmaz."
+                    />
+                  </span>
                   <span className="text-slate-600 dark:text-slate-400 font-medium">Nokta kullanmadan yazın</span>
                 </label>
                 <div className="relative">
@@ -707,7 +944,11 @@ export default function App() {
                     value={borcInput}
                     onChange={(e) => handleBorcChange(e.target.value)}
                     onBlur={handleBorcBlur}
-                    className="form-control-custom pr-9 font-bold"
+                    className={`form-control-custom pr-9 font-bold ${
+                      guideMode === 'gps_pulse' && currentBorc <= 0
+                        ? 'ring-4 ring-amber-400 animate-pulse'
+                        : ''
+                    }`}
                     placeholder="0,00"
                     required
                   />
@@ -718,8 +959,13 @@ export default function App() {
               {/* Taksit Sayısı */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                    Taksit Sayısı (Ay) *
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 inline-flex items-center">
+                    <span>Taksit Sayısı (Ay) *</span>
+                    <AssistantTooltipPin
+                      guideMode={guideMode}
+                      title="Taksit Süresi Sınırları"
+                      body="2026/24 Genelgesi kapsamında 48 aya kadar Çok Zor Durum Raporu (Ek-1/a) olmadan tecil verilebilir. 49–72 ay için likidite ≤ 0,50 ve Ek-1/a veya Ek-1/b gerekir."
+                    />
                   </label>
                   <span className="text-[11px] text-teal-600 dark:text-teal-400 font-semibold">
                     1 - 72 Ay Doğrudan Giriş
@@ -797,8 +1043,13 @@ export default function App() {
 
               {/* Yasal Teminat Muafiyet Limiti */}
               <div className="space-y-1.5">
-                <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Yasal Teminat Muafiyet Limiti
+                <label className="text-xs font-bold text-slate-800 dark:text-slate-200 inline-flex items-center">
+                  <span>Yasal Teminat Muafiyet Limiti</span>
+                  <AssistantTooltipPin
+                    guideMode={guideMode}
+                    title="Teminat Muafiyeti (10 Milyon TL)"
+                    body="Toplam borç 10.000.000 TL altında kaldığında teminat istenmez. Aşarsa aşan kısmın %50'si oranında banka teminat mektubu veya Ek-9 haciz muvafakatnamesi gerekir."
+                  />
                 </label>
                 <div className="relative">
                   <input
@@ -814,8 +1065,13 @@ export default function App() {
               {/* Peşinat Tarihi */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
-                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                    Başlangıç / Peşinat Tarihi
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 inline-flex items-center">
+                    <span>Başlangıç / Peşinat Tarihi</span>
+                    <AssistantTooltipPin
+                      guideMode={guideMode}
+                      title="Son Başvuru ve Peşinat Tarihi"
+                      body="2026/24 Genelgesi (%18 faiz) için başvurunun ve ilk taksit (peşinat) ödemesinin en geç 01.02.2027 tarihine kadar yapılması şarttır."
+                    />
                   </label>
                   {genelgeModu === '2026-24' && (
                     <span className="text-[10px] font-bold text-teal-700 dark:text-teal-300">
@@ -848,8 +1104,13 @@ export default function App() {
               {/* Yıllık Faiz Oranı */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between gap-1">
-                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                    Yıllık Tecil Faizi Oranı (%)
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 inline-flex items-center">
+                    <span>Yıllık Tecil Faizi Oranı (%)</span>
+                    <AssistantTooltipPin
+                      guideMode={guideMode}
+                      title="Yıllık Tecil Faizi (%18)"
+                      body="2026/24 Genelgesi kapsamında yıllık %18 uygulanır. 03.12.2026 öncesinde başlamış mevcut tecillerin kalan taksitlerine de otomatik %18 yansır."
+                    />
                   </label>
                   {genelgeModu === '2026-24' && (
                     parseFaizOrani(faizOraniInput) !== 18 ? (
@@ -881,8 +1142,14 @@ export default function App() {
               {/* İlk Taksit / Peşinat */}
               <div className="space-y-1.5 sm:col-span-2">
                 <div className="flex items-center justify-between flex-wrap gap-1.5">
-                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+                  <label className="text-xs font-bold text-slate-800 dark:text-slate-200 flex items-center gap-1">
                     <span>İlk Taksit / Peşinat *</span>
+                    <AssistantTooltipPin
+                      guideMode={guideMode}
+                      align="right"
+                      title="İlk Taksit (1/N) ve %10 Peşinat"
+                      body="6183 m.48 ve 2026/24 uyarınca toplam borcun taksit sayısına bölünmesiyle (1/N) bulunan tutar ilk taksittir; isterseniz isteğe bağlı %10 seçebilirsiniz."
+                    />
                   </label>
                   <div className="inline-flex items-center gap-1 bg-slate-500/10 p-0.5 rounded-lg text-[10px]">
                     <button
@@ -945,6 +1212,22 @@ export default function App() {
                   </span>
                 </div>
               </div>
+            </div>
+
+            {/* Calculate Button */}
+            <div className="flex justify-end gap-3 -mt-1">
+              <button
+                type="submit"
+                data-site-spotlight="hesapla-btn"
+                className={`w-full sm:w-auto justify-center px-6 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-sm flex items-center gap-2 shadow-md transition-all cursor-pointer ${
+                  guideMode === 'gps_pulse' && currentBorc > 0 && !hesapSonucu
+                    ? 'ring-4 ring-amber-400 animate-pulse shadow-lg'
+                    : ''
+                }`}
+              >
+                <Calculator className="w-4 h-4" />
+                <span>Hesapla ve Planı Güncelle</span>
+              </button>
             </div>
 
             {/* Genelgeye Göre Akıllı Başvuru, Belge ve Süre Yönlendirmesi */}
@@ -1477,23 +1760,47 @@ export default function App() {
                 </div>
               )}
             </div>
-
-            {/* Calculate Button */}
-            <div className="flex justify-end gap-3 pt-2">
-              <button
-                type="submit"
-                className="px-6 py-2.5 rounded-2xl bg-teal-600 hover:bg-teal-500 text-white font-extrabold text-sm flex items-center gap-2 shadow-md transition-all cursor-pointer"
-              >
-                <Calculator className="w-4 h-4" />
-                <span>Hesapla ve Planı Güncelle</span>
-              </button>
-            </div>
           </form>
         </section>
 
         {/* Results Overview Grid */}
         {hesapSonucu && (
           <section id="sonuc-ozeti-section" className="space-y-6">
+            <SectionAssistantBanner
+              sectionId="sonuc"
+              guideMode={guideMode}
+              onSelectGuideMode={handleSelectGuideMode}
+              classicBadge="ÖDEME PLANI ASİSTANI"
+              classicText="Üstteki kutularda ana para, peşinat ve faizi görebilirsiniz. Alttaki 'Alternatif Vade Karşılaştırması' kartlarından başka aya tek tıkla geçebilir veya tablodan Kanuni (6183 m.48) ile Eşit taksit görünümünü değiştirebilirsiniz."
+              classicActionLabel="Ek-1 Formuna Aktar"
+              onClassicAction={() => {
+                setTaksitFormuOpen(true);
+                document.getElementById('taksit-formu-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }}
+              gpsText="Ödeme planınız hazır — alternatif vadeleri kıyaslayın ya da Ek-1 Başvuru Formu / Ek-9 Muvafakatnameyi açın."
+              gpsBadge={`${hesapSonucu.taksitSayisi} Ay • %${hesapSonucu.faizOrani}`}
+              gpsCompleted={true}
+              stripTitle="3 Karede Sonuç ve Resmi Çıktılar"
+              stripFrames={[
+                {
+                  badge: '1. KARE',
+                  title: 'Vadeleri Kıyasla',
+                  desc: 'Alternatif vade kartlarından aylık ödeme farkını tek tıkla görün.',
+                },
+                {
+                  badge: '2. KARE',
+                  title: 'Kanuni / Eşit Plan',
+                  desc: '6183 m.48 kanuni azalan faizli veya eşit taksit modunu inceleyin.',
+                },
+                {
+                  badge: '3. KARE',
+                  title: 'Ek-1 & Ek-9 Yazdır',
+                  desc: 'Hesaplanan bu tutarla resmi başvuru formunu hemen bastırın.',
+                },
+              ]}
+              voiceText="Ödeme planı sonuçları oluşturuldu. Alternatif vade sürelerini karşılaştırabilir, taksit tablosunu inceleyebilir ve resmi Ek-1 başvuru formuna geçebilirsiniz."
+            />
+
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
               {/* Toplam Borç */}
               <div
@@ -1608,6 +1915,17 @@ export default function App() {
             />
           </section>
         )}
+
+        {/* EN ALT BÖLÜM: Mevcut Tecil, Cari Ay ve Yeniden Tecil Uygunluk Analizi (Yalnızca Yönetici Girişinde Görünür; Ziyaretçilerde Hiç Gösterilmez) */}
+        {canSeeAdminOnly && (
+          <TecilUygunlukAnalizi
+            dokumDonemleri={dokumDonemleri}
+            dokumSicilleri={dokumSicilleri}
+            guideMode={guideMode}
+            onSelectGuideMode={handleSelectGuideMode}
+            useGlobalOverlays={true}
+          />
+        )}
       </main>
 
       {/* Kurumsal Alt Bilgi, Yasal Sorumluluk Reddi ve Gizli Yönetici Tetikleyicisi */}
@@ -1618,8 +1936,8 @@ export default function App() {
             Bu programın kullanımı tamamen kullanıcının kendi sorumluluğundadır. Program sağlayıcıları; doğruluk, eksiksizlik, güncellik veya belirli bir amaca uygunluk konusunda hiçbir garanti vermemektedir. Kullanıcı, yürürlükteki mevzuata uymakla ve programın kullanımından doğabilecek tüm sorumluluğu kabul etmekle yükümlüdür. Program üzerinden sunulan içerikler hukuki, mali veya profesyonel danışmanlık niteliği taşımaz.
           </p>
           <div className="flex items-center gap-2.5 text-slate-400 shrink-0 self-end md:self-center">
-            {/* Yönetici Oturumu Açıkken Görünen Kontroller (YALNIZCA PIN İLE GİRİŞ YAPILDIKTAN SONRA GÖRÜNÜR) */}
-            {adminUnlockedSession && (
+            {/* Yönetici Oturumu Açıkken Görünen Kontroller (YALNIZCA YETKİLİ GİRİŞİ YAPILDIKTAN SONRA GÖRÜNÜR) */}
+            {canSeeAdminOnly && (
               <>
                 <button
                   type="button"
@@ -1650,10 +1968,12 @@ export default function App() {
                   type="button"
                   onClick={() => {
                     setAdminUnlockedSession(false);
+                    setIsGoogleAdmin(false);
                     try {
                       sessionStorage.removeItem('sgk_admin_unlocked');
                       sessionStorage.removeItem('sgk_admin_pin');
                     } catch {}
+                    void signOutAdminGoogle();
                     showToast('Yönetici oturumu kapatıldı. Kontroller gizlendi.');
                   }}
                   className="px-2 py-0.5 rounded-full bg-slate-500/10 hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 text-[10px] font-medium transition-all cursor-pointer"
@@ -1683,6 +2003,8 @@ export default function App() {
         activeSection={drawerTab}
         drawerTitle={drawerTitle}
         onOpenMuvafakatname={() => setMuvafakatnameOpen(true)}
+        guideMode={guideMode}
+        onSelectGuideMode={handleSelectGuideMode}
       />
 
       {/* Resmî Muvafakatname ve Belge Düzenleyici Modalı */}
@@ -1690,6 +2012,38 @@ export default function App() {
         isOpen={muvafakatnameOpen}
         onClose={() => setMuvafakatnameOpen(false)}
         initialBorrower={borcluInfo}
+        guideMode={guideMode}
+        onSelectGuideMode={handleSelectGuideMode}
+      />
+
+      {/* Tüm Site Yardım Asistanı (Yüzen Asistan + Odaklı Işıklı Tur) */}
+      <GlobalSiteAssistant
+        guideMode={guideMode}
+        onSelectGuideMode={handleSelectGuideMode}
+        hasBorc={currentBorc > 0}
+        hasResult={Boolean(hesapSonucu)}
+        taksitSayisi={taksitSayisi}
+        dokumOpen={dokumOpen}
+        onOpenDokum={() => {
+          setDokumOpen(true);
+          document.getElementById('donem-borc-dokumu-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        taksitFormuOpen={taksitFormuOpen}
+        onOpenTaksitFormu={() => {
+          setTaksitFormuOpen(true);
+          document.getElementById('taksit-formu-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        muvafakatnameOpen={muvafakatnameOpen}
+        onOpenMuvafakatname={() => setMuvafakatnameOpen(true)}
+        drawerOpen={drawerOpen}
+        drawerTab={drawerTab}
+        adminUnlocked={canSeeAdminOnly}
+        onScrollToHesaplama={() => {
+          setMuvafakatnameOpen(false);
+          setDrawerOpen(false);
+          document.getElementById('hesaplama-input-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+        onRunCalculation={() => runCalculation()}
       />
 
       {/* Site Canlı Durumu (Açık / Kapalı) Ayar Modalı */}
