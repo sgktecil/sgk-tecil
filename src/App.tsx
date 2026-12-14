@@ -525,23 +525,23 @@ export default function App() {
       schedule(atMs + 500, () => setDemoClickPulse(false));
     };
 
-    // 1. Adım: Borç tutarını sakin tempoda rakam rakam yaz
+    // 1. Adım: Borç tutarını yavaş ve okunaklı tempoda rakam rakam yaz
     const rawDigits = String(Math.round(scenario.borc));
-    let t = 950;
+    let t = 1400;
     for (let i = 1; i <= rawDigits.length; i++) {
       const slice = rawDigits.slice(0, i);
       schedule(t, () => {
         setBorcInput(slice);
       });
-      t += 280;
+      t += 380;
     }
-    triggerTap(t + 300);
-    schedule(t + 550, () => {
+    triggerTap(t + 550);
+    schedule(t + 850, () => {
       setBorcInput(formatTL(scenario.borc));
     });
 
     // 2. Adım: Taksit Sayısı
-    t += 1950;
+    t += 3100;
     schedule(t, () => {
       setDemoTargetKey('taksit');
       setDemoStepInfo({
@@ -551,14 +551,14 @@ export default function App() {
         detail: '1–72 ay yazabilir veya alttaki hızlı vade düğmesine tıklayabilirsiniz (≤48 ay raporsuz).',
       });
     });
-    triggerTap(t + 1000);
-    schedule(t + 1250, () => {
+    triggerTap(t + 1500);
+    schedule(t + 1800, () => {
       setTaksitSayisi(scenario.vade);
       setTaksitInput(scenario.vade.toString());
     });
 
     // 3. Adım: Peşinat Tarihi & Faiz
-    t += 2700;
+    t += 3900;
     schedule(t, () => {
       setDemoTargetKey('tarih');
       setDemoStepInfo({
@@ -568,14 +568,14 @@ export default function App() {
         detail: '2026/24 Genelgesi için ilk ödeme en geç 01.02.2027 olmalı, yıllık faiz %18 gelir.',
       });
     });
-    t += 2100;
+    t += 3400;
     schedule(t, () => {
       setDemoTargetKey('faiz');
     });
-    triggerTap(t + 850);
+    triggerTap(t + 1200);
 
     // 4. Adım: İlk Taksit / Peşinat
-    t += 2350;
+    t += 3500;
     schedule(t, () => {
       setDemoTargetKey('pesinat');
       setDemoStepInfo({
@@ -585,13 +585,13 @@ export default function App() {
         detail: `Borcun 1/${scenario.vade}'i (${formatTL(autoP)} ₺) otomatik ilk taksit olarak yerleşir.`,
       });
     });
-    triggerTap(t + 950);
-    schedule(t + 1200, () => {
+    triggerTap(t + 1500);
+    schedule(t + 1800, () => {
       setPesinatInput(formatTL(autoP));
     });
 
     // 5. Adım: Hesapla Butonuna Tıkla, Sonucu Göster ve Ardından Otomatik Temizle
-    t += 2600;
+    t += 4000;
     schedule(t, () => {
       setDemoTargetKey('hesapla');
       setDemoStepInfo({
@@ -601,8 +601,8 @@ export default function App() {
         detail: '"Hesapla ve Planı Güncelle" butonuna basınca altta taksit cetveli ve Ek-1 hazırlanır.',
       });
     });
-    triggerTap(t + 1050);
-    schedule(t + 1300, () => {
+    triggerTap(t + 1500);
+    schedule(t + 1800, () => {
       const res = calculate6183(
         scenario.borc,
         scenario.vade,
@@ -621,7 +621,7 @@ export default function App() {
       });
     });
 
-    schedule(t + 4300, () => {
+    schedule(t + 5800, () => {
       restoreDemoSnapshot();
       setIsDemoAnimating(false);
       setDemoTargetKey(null);
@@ -2100,7 +2100,7 @@ export default function App() {
             <>
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute z-30 rounded-2xl border-2 border-indigo-500 dark:border-amber-400 bg-indigo-500/8 dark:bg-amber-400/10 shadow-[0_0_26px_rgba(99,102,241,0.45)] transition-all duration-700 ease-out"
+                className="pointer-events-none absolute z-30 rounded-2xl border-2 border-indigo-500 dark:border-amber-400 bg-indigo-500/8 dark:bg-amber-400/10 shadow-[0_0_26px_rgba(99,102,241,0.45)] transition-all duration-1000 ease-out"
                 style={{
                   top: `${demoSpotlightRect.top}px`,
                   left: `${demoSpotlightRect.left}px`,
@@ -2111,7 +2111,7 @@ export default function App() {
 
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute z-40 transition-all duration-700 ease-out"
+                className="pointer-events-none absolute z-40 transition-all duration-1000 ease-out"
                 style={{
                   top: `${demoSpotlightRect.top + demoSpotlightRect.height - 14}px`,
                   left: `${Math.max(12, demoSpotlightRect.left + demoSpotlightRect.width - 28)}px`,
@@ -2129,7 +2129,7 @@ export default function App() {
 
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute z-40 w-64 sm:w-72 p-3 rounded-2xl border border-indigo-500/50 bg-slate-900 text-white shadow-2xl transition-all duration-700 ease-out"
+                className="pointer-events-none absolute z-40 w-64 sm:w-72 p-3 rounded-2xl border border-indigo-500/50 bg-slate-900 text-white shadow-2xl transition-all duration-1000 ease-out"
                 style={{
                   top:
                     demoTargetKey === 'hesapla'

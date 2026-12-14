@@ -326,7 +326,7 @@ app.post('/api/admin/change-pin', (req, res) => {
   return res.json({ success: true, message: 'Yönetici PIN kodu başarıyla güncellendi.' });
 });
 
-async function startServer() {
+function startServer() {
   const distPath = path.join(__dirname, 'dist');
   const hasDist = fs.existsSync(path.join(distPath, 'index.html'));
   const isProd = process.env.NODE_ENV === 'production' || process.env.SERVE_DIST === 'true';
@@ -340,25 +340,37 @@ async function startServer() {
       next();
     });
   } else {
-    try {
-      const { createServer: createViteServer } = await import('vite');
-      const vite = await createViteServer({
-        server: { middlewareMode: true, allowedHosts: true, hmr: false },
-        appType: 'spa',
-      });
-      app.use(vite.middlewares);
-    } catch (viteErr) {
-      console.warn('Vite başlatılamadı, derlenmiş dist klasörü sunuluyor:', viteErr);
+    let viteMiddleware: express.RequestHandler | null = null;
+    const viteReady = (async () => {
+      try {
+        const { createServer: createViteServer } = await import('vite');
+        const vite = await createViteServer({
+          server: { middlewareMode: true, allowedHosts: true, hmr: false },
+          appType: 'spa',
+        });
+        viteMiddleware = vite.middlewares;
+      } catch (viteErr) {
+        console.warn('Vite başlatılamadı, derlenmiş dist klasörü sunuluyor:', viteErr);
+      }
+    })();
+
+    app.use(async (req, res, next) => {
+      if (!viteMiddleware) {
+        await viteReady;
+      }
+      if (viteMiddleware) {
+        return viteMiddleware(req, res, next);
+      }
       if (hasDist) {
-        app.use(express.static(distPath));
-        app.use((req, res, next) => {
+        return express.static(distPath)(req, res, () => {
           if (req.method === 'GET' && !req.path.startsWith('/api')) {
             return res.sendFile(path.join(distPath, 'index.html'));
           }
           next();
         });
       }
-    }
+      next();
+    });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
